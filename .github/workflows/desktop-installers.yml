@@ -78,7 +78,17 @@ jobs:
             version=$(node -p "require('./package.json').version")
             tag="v$version"
           fi
+          set +e
           gh release create "$tag" release/* \
             --title "Evrik Studio $tag" \
             --target "$GITHUB_SHA" \
-            --generate-notes
+            --generate-notes > release-publish.log 2>&1
+          status=$?
+          cat release-publish.log
+          if [ "$status" -ne 0 ]; then
+            echo "## Release publish failure" >> "$GITHUB_STEP_SUMMARY"
+            cat release-publish.log >> "$GITHUB_STEP_SUMMARY"
+            diagnostics=$(tr '\n' ' ' < release-publish.log | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Release publish failed::$diagnostics"
+            exit "$status"
+          fi
