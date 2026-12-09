@@ -30,6 +30,12 @@ try{
   await page.evaluate(duration=>{for(const [id,value] of [['compWidth','320'],['compHeight','240'],['compFps','10'],['compDuration',duration]])document.getElementById(id).value=value;document.querySelector('.settings-dialog').requestSubmit();document.querySelector('#jumpStart').click()},timingCheck?'2':'1');
   const input=await page.$('#fileInput');await input.uploadFile('scripts/fixtures/color-change-tone.webm');
   await page.waitForFunction(()=>document.querySelector('#sourceVideo')?.readyState>=2,{timeout:15000});
+  // Exercise real media seeking and in-point trimming, then undo before export.
+  await page.evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('#stepForward').click()});
+  await page.waitForFunction(()=>{const v=document.querySelector('#sourceVideo');return !v.seeking&&Math.abs(v.currentTime-.4)<.06},{timeout:15000});
+  await page.$eval('#trimIn',button=>button.click());
+  await page.waitForFunction(()=>{const v=document.querySelector('#sourceVideo');return !v.seeking&&Math.abs(v.currentTime-.4)<.06&&document.querySelector('#toast').textContent.includes('Начало слоя')},{timeout:15000});
+  await page.$eval('#undoBtn',button=>button.click());await page.$eval('#jumpStart',button=>button.click());
   await page.$eval('[data-select="title"] .layer-eye',button=>button.click());
   await page.$eval('[data-select="grain"] .layer-eye',button=>button.click());
   await page.$eval('#exportBtn',button=>button.click());

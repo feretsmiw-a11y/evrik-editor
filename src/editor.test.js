@@ -173,6 +173,32 @@ describe('Evrik Studio editor interactions',()=>{
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2.4);
     document.querySelector('#undoBtn').click();expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2);
   });
+  it.each(['video','audio'])('trims and extends %s boundaries at the playhead while preserving the source position',async type=>{
+    const probes=[],create=document.createElement.bind(document),spy=vi.spyOn(document,'createElement').mockImplementation((name,...args)=>{const el=create(name,...args);if(name===type)probes.push(el);return el});
+    document.querySelector('#jumpStart').click();const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['fixture'],type+'.webm',{type:type+'/webm'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const probe=probes.find(el=>el.dataset.sourceProbe);Object.defineProperty(probe,'duration',{configurable:true,value:6});probe.dispatchEvent(new Event('loadedmetadata'));
+    const sourceName=type+'.webm';let projectBlob;globalThis.URL.createObjectURL=vi.fn(blob=>{if(blob.type==='application/json')projectBlob=blob;return 'blob:test'});vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    const snapshot=async()=>{document.querySelector('#saveProject').click();return JSON.parse(await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(projectBlob)})).clips.find(c=>c.name===sourceName)};
+    const forward=(count)=>{for(let i=0;i<count;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}))};
+    forward(5);document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'[',code:'BracketLeft',altKey:true,bubbles:true}));let clip=await snapshot();expect(clip.start).toBeCloseTo(2);expect(clip.duration).toBeCloseTo(4);expect(clip.sourceOffset).toBeCloseTo(2);expect(clip.autoDuration).toBe(false);
+    for(let i=0;i<2;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageUp',shiftKey:true,bubbles:true}));document.querySelector('#trimIn').click();clip=await snapshot();expect(clip.start).toBeCloseTo(1.2);expect(clip.sourceOffset).toBeCloseTo(1.2);expect(clip.duration).toBeCloseTo(4.8);
+    forward(2);document.querySelector('#trimIn').click();clip=await snapshot();expect(clip.start).toBeCloseTo(2);expect(clip.sourceOffset).toBeCloseTo(2);
+    forward(5);document.querySelector('#trimOut').click();clip=await snapshot();expect(clip.duration).toBeCloseTo(2);expect(clip.sourceOffset).toBeCloseTo(2);
+    document.querySelector('#undoBtn').click();clip=await snapshot();expect(clip.duration).toBeCloseTo(4);document.querySelector('#redoBtn').click();clip=await snapshot();expect(clip.duration).toBeCloseTo(2);
+    forward(5);document.body.dispatchEvent(new KeyboardEvent('keydown',{key:']',code:'BracketRight',altKey:true,bubbles:true}));clip=await snapshot();expect(clip.duration).toBeCloseTo(4);expect(clip.start).toBeCloseTo(2);
+    forward(1);document.querySelector('#trimOut').click();expect(document.querySelector('#toast').textContent).toContain('вне допустимых');expect((await snapshot()).duration).toBeCloseTo(4);spy.mockRestore();
+  });
+  it('keeps keyframes at composition time, refuses locked or invalid trims, and ignores typing shortcuts',()=>{
+    document.querySelector('#trimIn').click();let clip=document.querySelector('[data-clip="title"]');expect(parseFloat(clip.style.left)).toBeCloseTo(3.2/18*100);expect(document.querySelector('[data-keyframe-key="opacity"]').title).toContain('00:00:00:00');
+    document.querySelector('#undoBtn').click();clip=document.querySelector('[data-clip="title"]');expect(parseFloat(clip.style.left)).toBeCloseTo(0);
+    document.querySelector('[data-select="title"] .layer-lock').click();document.querySelector('#trimIn').click();expect(document.querySelector('#toast').textContent).toContain('заблокирован');expect(parseFloat(document.querySelector('[data-clip="title"]').style.left)).toBeCloseTo(0);
+    document.querySelector('[data-select="title"] .layer-lock').click();document.querySelector('#jumpEnd').click();document.querySelector('#trimIn').click();expect(document.querySelector('#toast').textContent).toContain('вне допустимых');expect(parseFloat(document.querySelector('[data-clip="title"]').style.left)).toBeCloseTo(0);
+    document.querySelector('#jumpStart').click();const input=document.querySelector('#titleInput');input.dispatchEvent(new KeyboardEvent('keydown',{key:']',code:'BracketRight',altKey:true,bubbles:true}));expect(parseFloat(document.querySelector('[data-clip="title"]').style.width)).toBeCloseTo(8.2/18*100);
+  });
+  it('does not extend a media out-point until source duration is known',()=>{
+    document.querySelector('#jumpStart').click();const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'unknown.webm',{type:'video/webm'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<21;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));document.querySelector('#trimOut').click();expect(document.querySelector('#toast').textContent).toContain('вне допустимых');expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(8/18*100);
+  });
   it('keeps masks independent on duplicated layers',()=>{
     document.querySelector('[data-mask-add="rectangle"]').click();
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'d',ctrlKey:true,bubbles:true}));
