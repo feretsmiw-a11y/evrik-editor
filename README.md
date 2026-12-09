@@ -16,11 +16,11 @@ npm run dev
 ```bash
 npm run installer         # установщик для текущей ОС
 npm run installer:win     # Windows NSIS Setup.exe
-npm run installer:linux   # Linux AppImage и .deb
+npm run installer:linux   # Linux .deb
 npm run installer:mac     # macOS .dmg
 ```
 
-Готовые файлы появятся в `release/`: Windows — `Evrik-Studio-...-Setup.exe`, Linux — `.AppImage` и `.deb`, macOS — `.dmg`. На Windows установщик запускается как обычный Setup-файл; AppImage после сборки нужно сделать исполняемым (`chmod +x`) и запустить. Для macOS распространения за пределами локальной машины потребуются Apple code-signing/notarization credentials. Сборка требует интернета для загрузки Electron runtime. Установщики не подписываются сертификатом издателя.
+Готовые файлы появятся в `release/`: Windows — `Evrik-Studio-...-Setup.exe`, Linux — `.deb`, macOS — `.dmg`. На Windows установщик запускается как обычный Setup-файл. Для macOS распространения за пределами локальной машины потребуются Apple code-signing/notarization credentials. Сборка требует интернета для загрузки Electron runtime. Установщики не подписываются сертификатом издателя.
 
 GitHub Actions также собирает пакеты для трёх ОС вручную (`Actions → Desktop installers → Run workflow`) или при push тега `v*`; файлы доступны как workflow artifacts.
 
