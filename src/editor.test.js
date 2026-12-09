@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 class MockAudio {
   constructor(src='') { this.src=src; this.volume=.5; this.currentTime=0; this.paused=true; this.preload=''; }
@@ -8,18 +8,95 @@ class MockAudio {
 }
 
 describe('Evrik Studio editor interactions',()=>{
+  let keydownHandlers=[];
   beforeEach(async()=>{
+    keydownHandlers=[];const add=window.addEventListener.bind(window);vi.spyOn(window,'addEventListener').mockImplementation((type,handler,options)=>{if(type==='keydown')keydownHandlers.push(handler);return add(type,handler,options)});
     vi.resetModules();document.body.innerHTML='<div id="app"></div>';globalThis.Audio=MockAudio;
     HTMLMediaElement.prototype.play=vi.fn(()=>Promise.resolve());HTMLMediaElement.prototype.pause=vi.fn();
     delete window.MediaRecorder;delete HTMLCanvasElement.prototype.captureStream;
     globalThis.URL.createObjectURL=vi.fn(()=>`blob:mock-${Math.random()}`);globalThis.URL.revokeObjectURL=vi.fn();
     await import('./main.js');
   });
+  afterEach(()=>{keydownHandlers.forEach(handler=>window.removeEventListener('keydown',handler));vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers()});
+  it('renders a classic docked motion-graphics workspace',()=>{
+    expect(document.querySelector('.ae-menubar').textContent).toContain('Композиция');
+    expect(document.querySelector('.ae-toolstrip')).toBeTruthy();
+    expect(document.querySelector('.panel-head h2').textContent).toBe('Проект');
+    expect(document.querySelector('.timeline')).toBeTruthy();
+  });
+  it('parents layers, inherits parent transforms, prevents cycles, and applies Easy Ease',()=>{
+    const parent=document.querySelector('#parentSelect');expect([...parent.options].some(option=>option.value==='video')).toBe(true);
+    parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));
+    document.querySelector('#easyEase').click();expect(document.querySelector('#toast').textContent).toContain('Easy Ease');
+    document.querySelector('[data-select="video"]').click();expect([...document.querySelector('#parentSelect').options].some(option=>option.value==='title')).toBe(false);
+    const x=document.querySelector('[data-prop="x"]');x.value='1100';x.dispatchEvent(new Event('input',{bubbles:true}));expect(document.querySelector('#sceneTitle').style.transform).toContain('54.6875px');
+  });
+  it('sets and drags the work-area boundaries, then resets and undoes the range',()=>{
+    document.querySelector('#workStart').click();document.querySelector('#stepForward').click();document.querySelector('#workEnd').click();
+    expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:03:05');expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:03:06');document.querySelector('#jumpStart').click();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:03:05');document.querySelector('#jumpEnd').click();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:03:06');
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,right:900,top:0,bottom:100,width:900,height:100,x:0,y:0,toJSON(){}});
+    document.querySelector('[data-work-handle="end"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:162}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:450}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    const range=document.querySelector('#workAreaReadout').textContent;expect(range).toContain('00:00:09:00');expect(document.querySelector('.work-area-band').style.width).not.toBe('100%');
+    document.querySelector('#workReset').click();expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:00:00');expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:18:00');document.querySelector('#undoBtn').click();expect(document.querySelector('#workAreaReadout').textContent).toBe(range);
+  });
+  it('solos timeline layers, isolates the preview, and supports undo',()=>{
+    document.querySelector('[data-solo-layer="video"]').click();expect(document.querySelector('[data-solo-layer="video"]').classList.contains('active')).toBe(true);expect(document.querySelector('#sceneTitle').style.display).toBe('none');
+    document.querySelector('#undoBtn').click();expect(document.querySelector('[data-solo-layer="video"]').classList.contains('active')).toBe(false);expect(document.querySelector('#sceneTitle').style.display).toBe('block');
+  });
+  it('navigates selected-layer keyframes and supports frame and work-area shortcuts',()=>{
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'j',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:12');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'j',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:05');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'k',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:12');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:00:00');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:00:01');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:00:11');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:18:00');
+  });
+  it('updates composition dimensions, frame rate, duration, and undo state',()=>{
+    document.querySelectorAll('.right-tabs button')[2].click();
+    const form=document.querySelector('.settings-dialog');expect(form).toBeTruthy();
+    document.querySelector('#compWidth').value='1280';document.querySelector('#compHeight').value='720';document.querySelector('#compFps').value='30';document.querySelector('#compDuration').value='8';
+    form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+    expect(document.querySelector('.timeline-footer').textContent).toContain('30 fps');expect(document.querySelector('.timeline-footer').textContent).toContain('1280 × 720');expect(document.querySelector('#timeDuration').textContent).toBe('00:00:08:00');
+    document.querySelector('#undoBtn').click();expect(document.querySelector('.timeline-footer').textContent).toContain('25 fps');expect(document.querySelector('#timeDuration').textContent).toBe('00:00:18:00');
+  });
+  it('creates editable rectangle and ellipse masks on layers',()=>{
+    document.querySelector('[data-mask-add="rectangle"]').click();
+    expect(document.querySelector('#sceneTitle').style.maskImage).toContain('linear-gradient');
+    const shape=document.querySelector('[data-mask-shape="0"]');shape.value='ellipse';shape.dispatchEvent(new Event('change',{bubbles:true}));
+    expect(document.querySelector('#sceneTitle').style.maskImage).toContain('radial-gradient');
+    const x=document.querySelector('[data-mask-geometry="0:x"]');x.value='20';x.dispatchEvent(new Event('input',{bubbles:true}));expect(document.querySelector('#sceneTitle').style.maskPosition).toContain('100%');
+    const opacity=document.querySelector('[data-mask-opacity="0"]');opacity.value='55';opacity.dispatchEvent(new Event('input',{bubbles:true}));expect(document.querySelector('.mask-row output').textContent).toBe('55%');
+    document.querySelector('[data-mask-remove="0"]').click();expect(document.querySelector('.mask-row')).toBeNull();
+  });
+  it('adds animated audio-level controls to audio layers',()=>{
+    document.querySelector('[data-select="music"]').click();
+    const level=document.querySelector('#audioLevel');expect(level).toBeTruthy();level.value='-18';level.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(document.querySelector('#audioLevelValue').textContent).toBe('-18.0 dB');
+    document.querySelector('[data-key="audioLevel"]').click();expect(document.querySelector('[data-key="audioLevel"]').classList.contains('marked')).toBe(true);
+  });
   it('mounts the editor and adds/undoes/redoes a text layer',()=>{
     expect(document.querySelectorAll('.track-row')).toHaveLength(4);expect(document.querySelector('#sceneTitle').textContent).toContain('NIGHT DRIVE');
     document.querySelector('#addLayer').click();expect(document.querySelectorAll('.track-row')).toHaveLength(5);expect(document.querySelector('#titleInput').value).toContain('НОВЫЙ ТЕКСТ');
     document.querySelector('#undoBtn').click();expect(document.querySelectorAll('.track-row')).toHaveLength(4);
     document.querySelector('#redoBtn').click();expect(document.querySelectorAll('.track-row')).toHaveLength(5);
+  });
+  it('sets per-keyframe interpolation from the classic context menu',()=>{
+    let marker=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"]');marker.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));
+    expect(document.querySelector('.keyframe-context-menu')).toBeTruthy();document.querySelector('.keyframe-context-menu [data-interpolation="ease"]').click();
+    marker=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"]');expect(marker.dataset.interpolation).toBe('ease');marker.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));document.querySelector('.keyframe-context-menu [data-interpolation="hold"]').click();
+    expect(document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"]').dataset.interpolation).toBe('hold');
+  });
+  it('expands keyframed layers into property lanes and restores their disclosure state',()=>{
+    document.querySelector('[data-expand-layer="title"]').click();expect(document.querySelectorAll('.property-track-label')).toHaveLength(2);expect(document.querySelectorAll('.property-track-row')).toHaveLength(2);
+    const marker=document.querySelector('.property-track-row[data-property="opacity"] .keyframe-marker');expect(marker).toBeTruthy();marker.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:20}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:00:00');
+    document.querySelector('[data-expand-layer="title"]').click();expect(document.querySelectorAll('.property-track-row')).toHaveLength(0);
+  });
+  it('drags, scrubs to, and removes keyframes directly on timeline clips',()=>{
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,right:900,top:0,bottom:100,width:900,height:100,x:0,y:0,toJSON(){}});
+    const marker=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"][data-keyframe-index="0"]');marker.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:0}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:10}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    const moved=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"][data-keyframe-index="0"]');expect(moved.title).toContain('00:00:00:05');moved.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:10}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:00:05');
+    const latest=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"][data-keyframe-index="0"]');latest.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));expect(document.querySelectorAll('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"]')).toHaveLength(1);
   });
   it('edits title, type style, keyframes, and attached effects',()=>{
     const title=document.querySelector('#titleInput');title.value='CITY LIGHTS';title.dispatchEvent(new Event('input',{bubbles:true}));expect(document.querySelector('#sceneTitle').textContent).toContain('CITY LIGHTS');
@@ -55,16 +132,139 @@ describe('Evrik Studio editor interactions',()=>{
     document.querySelector('#blendSelect').click();expect(document.querySelector('#blendSelect').textContent).toContain('Экран');expect(document.querySelector('#sceneTitle').style.mixBlendMode).toBe('screen');
     document.querySelector('#zoomBtn').click();document.querySelector('#fitBtn').click();expect(document.querySelector('#canvasWrap').style.transform).toBe('scale(1)');
   });
-  it('completes the canvas-to-WebM export path with browser API mocks',()=>{
-    const ctx={canvas:null,createLinearGradient:()=>({addColorStop:vi.fn()}),fillRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),stroke:vi.fn(),setLineDash:vi.fn(),fillText:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};
+  it('exports imported media with its effect and blend mode through canvas-to-WebM',()=>{
+    const ctx={canvas:null,createLinearGradient:()=>({addColorStop:vi.fn()}),fillRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),stroke:vi.fn(),setLineDash:vi.fn(),fillText:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};
     HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};
+    const file=new File(['test image'],'composite.png',{type:'image/png'}),input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[file]});input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#workStart').click();document.querySelector('#stepForward').click();document.querySelector('#workEnd').click();
+    document.querySelector('.add-effect').click();document.querySelector('[data-effect-name="Размытие"]').click();document.querySelector('#blendSelect').click();Object.defineProperty(document.querySelector('#sourceImage'),'complete',{configurable:true,value:true});
     HTMLCanvasElement.prototype.captureStream=()=>({addTrack:vi.fn(),getTracks:()=>[{stop:vi.fn()}]});
     class FakeRecorder{static isTypeSupported=()=>true;constructor(stream,options){this.stream=stream;this.mimeType=options?.mimeType||'video/webm'}start(){this.state='recording'}stop(){this.ondataavailable?.({data:new Blob(['webm'])});this.state='inactive';this.onstop?.()}}
-    window.MediaRecorder=FakeRecorder;globalThis.requestAnimationFrame=callback=>{callback(0);return 1};
+    window.MediaRecorder=FakeRecorder;vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(callback=>{callback(0);return 1});
     const now=vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValue(20000);
     const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
     document.querySelector('#exportBtn').click();
-    expect(download).toHaveBeenCalled();expect(document.querySelector('#toast').textContent).toContain('WebM');now.mockRestore();
+    expect(download).toHaveBeenCalled();expect(ctx.drawImage).toHaveBeenCalled();expect(ctx.filter).toContain('blur(');expect(ctx.globalCompositeOperation).toBe('screen');expect(document.querySelector('#toast').textContent).toContain('WebM');now.mockRestore();
+  });
+  it('selects a keyframe, applies F9 only to it, and deletes it without deleting the layer',()=>{
+    const marker=document.querySelector('[data-clip="title"] .keyframe-marker[data-keyframe-key="opacity"][data-keyframe-index="0"]');
+    marker.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    marker.dispatchEvent(new MouseEvent('click',{bubbles:true}));expect(marker.classList.contains('selected')).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'F9',bubbles:true}));
+    expect(document.querySelector('[data-clip="title"] [data-keyframe-key="opacity"][data-keyframe-index="0"]').dataset.interpolation).toBe('ease');
+    expect(document.querySelector('[data-clip="title"] [data-keyframe-key="opacity"][data-keyframe-index="1"]').dataset.interpolation).toBe('linear');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}));
+    expect(document.querySelectorAll('.track-row')).toHaveLength(4);expect(document.querySelectorAll('[data-clip="title"] [data-keyframe-key="opacity"]')).toHaveLength(1);
+    document.querySelector('#undoBtn').click();expect(document.querySelectorAll('[data-clip="title"] [data-keyframe-key="opacity"]')).toHaveLength(2);
+  });
+  it('preserves source position when splitting and trimming imported video',()=>{
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'clip.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<5;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));
+    expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2);
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});
+    const clip=document.querySelector('.clip.chosen');clip.setPointerCapture=vi.fn();
+    clip.querySelector('[data-trim="left"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:50}));clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2);
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',bubbles:true}));expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2);
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2.4);
+    document.querySelector('#undoBtn').click();expect(document.querySelector('#sourceVideo').currentTime).toBeCloseTo(2);
+  });
+  it('keeps masks independent on duplicated layers',()=>{
+    document.querySelector('[data-mask-add="rectangle"]').click();
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'d',ctrlKey:true,bubbles:true}));
+    const geometry=document.querySelector('[data-mask-geometry="0:x"]');geometry.value='20';geometry.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('[data-select="title"]').click();expect(Number(document.querySelector('[data-mask-geometry="0:x"]').value)).not.toBe(20);
+  });
+  it('continues to show imported media after the last text layer is deleted',()=>{
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'clip.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    document.querySelector('[data-select="title"]').click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}));
+    expect(document.querySelector('#sceneTitle').style.display).toBe('none');expect(document.querySelector('#sourceVideo').style.display).toBe('block');
+  });
+  it('previews multiple media and text layers independently in stacking order',()=>{
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['one'],'one.png',{type:'image/png'}),new File(['two'],'two.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const images=[...document.querySelectorAll('.preview-scene img[data-layer-id]')];expect(images).toHaveLength(2);expect(images.every(el=>el.style.display==='block')).toBe(true);expect(new Set(images.map(el=>el.src)).size).toBe(2);
+    const rows=[...document.querySelectorAll('.track-row')];expect(Number(images.find(el=>el.dataset.layerId===rows[0].dataset.row).style.zIndex)).toBeGreaterThan(Number(images.find(el=>el.dataset.layerId===rows[1].dataset.row).style.zIndex));
+    document.querySelector('#addLayer').click();const titles=[...document.querySelectorAll('.scene-title[data-layer-id]')].filter(el=>el.style.display==='block');expect(titles).toHaveLength(2);expect(titles.some(el=>el.textContent.includes('НОВЫЙ ТЕКСТ'))).toBe(true);
+    document.querySelector('[data-solo-layer="title"]').click();expect([...document.querySelectorAll('.preview-scene img[data-layer-id]')].every(el=>el.style.display==='none')).toBe(true);
+  });
+  it('exports distinct images in back-to-front order without invented captions',()=>{
+    const ctx={canvas:null,createLinearGradient:()=>({addColorStop:vi.fn()}),fillRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),stroke:vi.fn(),setLineDash:vi.fn(),fillText:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['one'],'one.png',{type:'image/png'}),new File(['two'],'two.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const layers=[...document.querySelectorAll('.track-row')].slice(0,2).map(el=>el.dataset.row);document.querySelectorAll('.preview-scene img[data-layer-id]').forEach(el=>Object.defineProperty(el,'complete',{configurable:true,value:true}));document.querySelector('#workStart').click();document.querySelector('#stepForward').click();document.querySelector('#workEnd').click();
+    HTMLCanvasElement.prototype.captureStream=()=>({addTrack:vi.fn(),getTracks:()=>[{stop:vi.fn()}]});class Recorder{static isTypeSupported=()=>true;constructor(){this.mimeType='video/webm'}start(){}stop(){this.ondataavailable?.({data:new Blob(['webm'])});this.onstop?.()}}window.MediaRecorder=Recorder;
+    const animation=vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(cb=>{cb(0);return 1}),now=vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValue(20000),download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();expect(ctx.drawImage.mock.calls.map(call=>call[0].dataset.layerId)).toEqual([layers[1],layers[0]]);expect(ctx.fillText.mock.calls.some(call=>String(call[0]).includes('EVRIK FILMS')||String(call[0]).includes('AFTER HOURS'))).toBe(false);animation.mockRestore();now.mockRestore();download.mockRestore();
+  });
+  it('keeps independent source positions for overlapping video layers',()=>{
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['one'],'one.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<5;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',bubbles:true}));
+    const videos=[...document.querySelectorAll('.preview-scene video[data-layer-id]')];expect(videos).toHaveLength(2);expect(videos.filter(el=>el.style.display==='block')).toHaveLength(1);expect(videos.find(el=>el.style.display==='block').currentTime).toBeCloseTo(2);
+  });
+  it('routes every overlapping video source into the export audio mix',async()=>{
+    const ctx={canvas:null,fillRect:vi.fn(),fillText:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['one'],'one.mp4',{type:'video/mp4'}),new File(['two'],'two.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const videos=[...document.querySelectorAll('.preview-scene video[data-layer-id]')];expect(videos).toHaveLength(2);expect(videos.every(el=>!el.muted&&el.style.display==='block')).toBe(true);
+    document.querySelector('#workStart').click();document.querySelector('#stepForward').click();document.querySelector('#workEnd').click();
+    const track={stop:vi.fn()},stream={addTrack:vi.fn(),getTracks:()=>[track]},audioTrack={kind:'audio'},sources=[];
+    HTMLCanvasElement.prototype.captureStream=()=>stream;
+    class FakeAudioContext{constructor(){this.destination={}}resume(){return Promise.resolve()}createMediaStreamDestination(){return{stream:{getAudioTracks:()=>[audioTrack]}}}createMediaElementSource(el){sources.push(el);return{connect:vi.fn(),disconnect:vi.fn()}}}
+    class Recorder{static isTypeSupported=()=>true;constructor(){this.mimeType='video/webm'}start(){}stop(){this.ondataavailable?.({data:new Blob(['webm'])});this.onstop?.()}}
+    vi.stubGlobal('AudioContext',FakeAudioContext);window.MediaRecorder=Recorder;
+    const animation=vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(cb=>{cb(0);return 1}),now=vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValue(20000),download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();await vi.waitFor(()=>expect(download).toHaveBeenCalled());expect(sources).toEqual(expect.arrayContaining(videos));expect(sources).toHaveLength(2);expect(stream.addTrack).toHaveBeenCalledWith(audioTrack);expect(track.stop).toHaveBeenCalled();
+    animation.mockRestore();now.mockRestore();download.mockRestore();vi.unstubAllGlobals();
+  });
+  it('saves portable source references, relinks all split layers, and supports undo',async()=>{
+    const input=document.querySelector('#fileInput'),video=new File(['footage'],'footage.mp4',{type:'video/mp4'});Object.defineProperty(input,'files',{configurable:true,value:[video]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<5;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',shiftKey:true,bubbles:true}));document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',bubbles:true}));
+    let projectBlob;globalThis.URL.createObjectURL=vi.fn(blob=>{if(blob.type==='application/json')projectBlob=blob;return `blob:test-${Math.random()}`});const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#saveProject').click();const text=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsText(projectBlob)});const saved=JSON.parse(text);
+    expect(saved.version).toBe(2);expect(text).not.toContain('blob:');const source=saved.assets.find(a=>a.name==='footage.mp4');const savedLayers=saved.clips.filter(c=>c.sourceId===source.sourceId);expect(savedLayers).toHaveLength(2);expect(savedLayers.every(c=>c.missing)).toBe(true);expect(savedLayers.some(c=>Math.abs(c.sourceOffset-2)<.001)).toBe(true);
+    const projectInput=document.querySelector('#projectFile');Object.defineProperty(projectInput,'files',{configurable:true,value:[new File([text],'test.evrik.json',{type:'application/json'})]});projectInput.dispatchEvent(new Event('change',{bubbles:true}));await vi.waitFor(()=>expect(document.querySelectorAll('.missing-asset')).toHaveLength(1));
+    document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('отсутствующие исходники');
+    document.querySelector('[data-relink-asset]').click();const relink=document.querySelector('#relinkInput');Object.defineProperty(relink,'files',{configurable:true,value:[new File(['not video'],'wrong.png',{type:'image/png'})]});relink.dispatchEvent(new Event('change',{bubbles:true}));expect(document.querySelectorAll('.missing-asset')).toHaveLength(1);expect(document.querySelector('#toast').textContent).toContain('того же типа');
+    document.querySelector('[data-relink-asset]').click();Object.defineProperty(relink,'files',{configurable:true,value:[video]});relink.dispatchEvent(new Event('change',{bubbles:true}));expect(document.querySelectorAll('.missing-asset')).toHaveLength(0);const videos=[...document.querySelectorAll('.preview-scene video[data-layer-id]')];expect(videos).toHaveLength(2);expect(new Set(videos.map(el=>el.src)).size).toBe(1);expect(videos.find(el=>el.style.display==='block').currentTime).toBeCloseTo(2);
+    document.querySelector('#undoBtn').click();expect(document.querySelectorAll('.missing-asset')).toHaveLength(1);document.querySelector('#redoBtn').click();expect(document.querySelectorAll('.missing-asset')).toHaveLength(0);expect(document.querySelectorAll('.preview-scene video[data-layer-id]')).toHaveLength(2);download.mockRestore();
+  });
+  it('recovers legacy blob references and relinks an audio source',async()=>{
+    const project={version:1,projectName:'Старый проект',seconds:1,assets:[{name:'music.wav',type:'audio',color:'blue',size:'00:32',thumb:'wave',url:'blob:old'}],clips:[{id:'music1',name:'music.wav',type:'audio',color:'blue',start:0,duration:5,url:'blob:old'},{id:'music2',name:'music.wav · 2',type:'audio',color:'blue',start:1,duration:4,sourceOffset:1,url:'blob:old'}]};
+    const input=document.querySelector('#projectFile');Object.defineProperty(input,'files',{configurable:true,value:[new File([JSON.stringify(project)],'old.json',{type:'application/json'})]});input.dispatchEvent(new Event('change',{bubbles:true}));await vi.waitFor(()=>expect(document.querySelectorAll('.missing-asset')).toHaveLength(1));
+    document.querySelector('[data-relink-asset]').click();const relink=document.querySelector('#relinkInput');Object.defineProperty(relink,'files',{configurable:true,value:[new File(['sound'],'music.wav',{type:'audio/wav'})]});relink.dispatchEvent(new Event('change',{bubbles:true}));expect(document.querySelectorAll('.missing-asset')).toHaveLength(0);expect(document.querySelectorAll('.track-row')).toHaveLength(2);
+    let projectBlob;globalThis.URL.createObjectURL=vi.fn(blob=>{if(blob.type==='application/json')projectBlob=blob;return 'blob:test'});const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#saveProject').click();const text=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(projectBlob)});const saved=JSON.parse(text);expect(saved.clips[0].sourceId).toBe(saved.clips[1].sourceId);expect(saved.clips[1].sourceOffset).toBe(1);download.mockRestore();
+  });
+  it('uses media metadata for imported video duration and prevents trimming past the source',()=>{
+    const probes=[],create=document.createElement.bind(document),spy=vi.spyOn(document,'createElement').mockImplementation((name,...args)=>{const el=create(name,...args);if(name==='video')probes.push(el);return el});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'short.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const probe=probes.find(el=>el.dataset.sourceProbe);expect(probe).toBeTruthy();Object.defineProperty(probe,'duration',{configurable:true,value:5.5});probe.dispatchEvent(new Event('loadedmetadata'));
+    expect(document.querySelector('.asset-info span').textContent).toContain('00:05');expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(5.5/18*100);
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});const clip=document.querySelector('.clip.chosen');clip.setPointerCapture=vi.fn();clip.querySelector('[data-trim="right"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:400}));clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(5.5/18*100);
+    document.querySelector('.asset').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(5.5/18*100);spy.mockRestore();
+  });
+  it('uses audio duration and limits imported clips to the remaining composition',()=>{
+    const probes=[],create=document.createElement.bind(document),spy=vi.spyOn(document,'createElement').mockImplementation((name,...args)=>{const el=create(name,...args);if(name==='audio')probes.push(el);return el});
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['audio'],'sound.wav',{type:'audio/wav'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const probe=probes.find(el=>el.dataset.sourceProbe);Object.defineProperty(probe,'duration',{configurable:true,value:3});probe.dispatchEvent(new Event('loadedmetadata'));
+    const clip=document.querySelector('.clip.chosen');expect(parseFloat(clip.style.left)+parseFloat(clip.style.width)).toBeCloseTo(100);expect(parseFloat(clip.style.width)).toBeCloseTo((1/25)/18*100);spy.mockRestore();
+  });
+  it('does not overwrite a trim when source metadata arrives during a drag',()=>{
+    const probes=[],create=document.createElement.bind(document),spy=vi.spyOn(document,'createElement').mockImplementation((name,...args)=>{const el=create(name,...args);if(name==='video')probes.push(el);return el});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'long.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});const clip=document.querySelector('.clip.chosen');clip.setPointerCapture=vi.fn();clip.querySelector('[data-trim="right"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:-150}));
+    const probe=probes.find(el=>el.dataset.sourceProbe);Object.defineProperty(probe,'duration',{configurable:true,value:10});probe.dispatchEvent(new Event('loadedmetadata'));expect(document.querySelector('.clip.chosen')).toBe(clip);clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(5/18*100);expect(document.querySelector('.asset-info span').textContent).toContain('00:10');spy.mockRestore();
+  });
+  it('ignores late metadata from a source replaced by relinking',async()=>{
+    const probes=[],create=document.createElement.bind(document),spy=vi.spyOn(document,'createElement').mockImplementation((name,...args)=>{const el=create(name,...args);if(name==='video')probes.push(el);return el});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'old.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));const old=probes.find(el=>el.dataset.sourceProbe),id=old.dataset.sourceProbe;
+    const project={version:2,projectName:'Relink',seconds:1,assets:[{sourceId:id,name:'old.mp4',type:'video',color:'teal',size:'—',thumb:'film',missing:true}],clips:[{id:'layer',sourceId:id,name:'old.mp4',type:'video',color:'teal',start:0,duration:8,missing:true}]};
+    const pi=document.querySelector('#projectFile');Object.defineProperty(pi,'files',{configurable:true,value:[new File([JSON.stringify(project)],'test.json',{type:'application/json'})]});pi.dispatchEvent(new Event('change',{bubbles:true}));await vi.waitFor(()=>expect(document.querySelector('.missing-asset')).toBeTruthy());document.querySelector('[data-relink-asset]').click();const relink=document.querySelector('#relinkInput');Object.defineProperty(relink,'files',{configurable:true,value:[new File(['new'],'new.mp4',{type:'video/mp4'})]});relink.dispatchEvent(new Event('change',{bubbles:true}));
+    const replacement=probes.filter(el=>el.dataset.sourceProbe===id).at(-1);expect(replacement).not.toBe(old);Object.defineProperty(old,'duration',{configurable:true,value:2});old.dispatchEvent(new Event('loadedmetadata'));expect(document.querySelector('.asset-info span').textContent).not.toContain('00:02');
+    Object.defineProperty(replacement,'duration',{configurable:true,value:6});replacement.dispatchEvent(new Event('loadedmetadata'));expect(document.querySelector('.asset-info span').textContent).toContain('00:06');expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(6/18*100);spy.mockRestore();
+  });
+  it('keeps playback aligned with elapsed time after delayed timer callbacks',()=>{
+    let tick;const interval=vi.spyOn(globalThis,'setInterval').mockImplementation(cb=>{tick=cb;return 11}),clear=vi.spyOn(globalThis,'clearInterval').mockImplementation(()=>{}),now=vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValueOnce(1200).mockReturnValueOnce(1800);
+    document.querySelector('#jumpStart').click();document.querySelector('#playBtn').click();tick();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:05');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));tick();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:21');document.querySelector('#playBtn').click();expect(clear).toHaveBeenCalled();interval.mockRestore();clear.mockRestore();now.mockRestore();
   });
   it('reports unsupported WebM export instead of failing silently',()=>{
     document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('не поддерживается');
