@@ -31,6 +31,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Test WebM export in Chrome
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          EVRIK_CHROME="$chrome" npm run test:browser
       - name: Build installer
         shell: bash
         run: |

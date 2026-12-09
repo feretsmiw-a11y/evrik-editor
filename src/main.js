@@ -216,19 +216,45 @@ function exportBlendMode(layer){return({Обычный:'source-over',Экран:
 function drawFilmGrain(ctx,w,h,amount,centered=false){const strength=Math.max(0,Math.min(100,amount));if(!strength)return;const count=Math.round(24+strength*2.2),size=Math.max(1,w/1920);ctx.save();ctx.globalAlpha=strength/100*.32;for(let i=0;i<count;i++){ctx.fillStyle=Math.random()>.5?'#fff':'#000';const x=centered?(Math.random()-.5)*w:Math.random()*w,y=centered?(Math.random()-.5)*h:Math.random()*h;ctx.fillRect(x,y,size,size)}ctx.restore()}
 function drawExportFrame(ctx,time){const w=ctx.canvas.width,h=ctx.canvas.height,sf=w/1280;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);const renderLayers=clips.filter(layer=>isLayerVisible(layer)&&time>=layer.start&&time<layer.start+layer.duration),hasVisual=renderLayers.some(layer=>layer.url&&['video','image'].includes(layer.type));if(!hasVisual&&renderLayers.some(layer=>layer.id==='video'&&!layer.url)){ctx.fillStyle='#111a20';for(let i=0;i<18;i++){const bw=(42+(i*23%72))*sf,bh=(110+(i*47%185))*sf,x=(i*74-18)*sf,y=h*.72-bh;ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#daa77b55';for(let wx=x+8*sf;wx<x+bw-5*sf;wx+=14*sf)for(let wy=y+13*sf;wy<y+bh-4*sf;wy+=19*sf)ctx.fillRect(wx,wy,4*sf,6*sf);ctx.fillStyle='#111a20'}ctx.fillStyle='#080b0d';ctx.beginPath();ctx.moveTo(w*.43,h*.68);ctx.lineTo(w*.57,h*.68);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();ctx.strokeStyle='#eeb98880';ctx.lineWidth=3*sf;ctx.setLineDash([18,24]);ctx.beginPath();ctx.moveTo(w*.5,h*.68);ctx.lineTo(w*.5,h);ctx.stroke();ctx.setLineDash([])}for(const layer of renderLayers.slice().reverse()){if(layer.type==='effect'){if((layer.name||'').includes('зерно')||layer.effects?.some(effect=>effect.name==='Плёночное зерно')){const grain=layer.effects?.find(effect=>effect.name==='Плёночное зерно');drawFilmGrain(ctx,w,h,grain?.amount??12)}continue}if(layer.type==='audio')continue;const tr=worldTransform(layer,time);ctx.save();try{ctx.globalAlpha=tr.opacity/100;ctx.globalCompositeOperation=exportBlendMode(layer);ctx.filter=exportLayerFilter(layer);ctx.translate(w/2+(tr.x-composition.width/2)*w/composition.width,h/2+(tr.y-composition.height/2)*h/composition.height);ctx.rotate(tr.rotation*Math.PI/180);ctx.scale(tr.scale/100,tr.scale/100);clipCanvasToMasks(ctx,layer,w,h);if(layer.type==='text'){const style=textStyleFor(layer);ctx.fillStyle=style.color;ctx.shadowColor='#111';ctx.shadowBlur=18;ctx.textAlign=style.align;ctx.textBaseline='middle';if('letterSpacing' in ctx)ctx.letterSpacing=`${style.letterSpacing*w/composition.width}px`;ctx.font=`${style.italic?'italic ':''}${style.bold?'800':'500'} ${Math.round(style.fontSize*w/composition.width)}px ${style.font}, sans-serif`;ctx.fillText(textAt(layer,time),style.align==='left'?-w/2:style.align==='right'?w/2:0,0);ctx.shadowBlur=0}else if(layer.url&&['video','image'].includes(layer.type)){const image=visualElements.get(layer.id);if(image&&image.readyState!==0&&image.complete!==false){const iw=image.videoWidth||image.naturalWidth,ih=image.videoHeight||image.naturalHeight;if(iw&&ih){const scale=Math.max(w/iw,h/ih),sw=w/scale,sh=h/scale;ctx.drawImage(image,(iw-sw)/2,(ih-sh)/2,sw,sh,-w/2,-h/2,w,h)}else ctx.drawImage(image,-w/2,-h/2,w,h)}}const grain=layer.effects?.find(effect=>effect.name==='Плёночное зерно');if(grain)drawFilmGrain(ctx,w,h,grain.amount,true)}finally{ctx.restore()}}}
 
+function waitForExportMedia(element,type,signal){
+  return new Promise((resolve,reject)=>{
+    let timer;
+    const clean=()=>{clearTimeout(timer);element.removeEventListener(type==='image'?'load':'loadeddata',check);element.removeEventListener('error',failed);signal.removeEventListener('abort',aborted)};
+    const failed=()=>{clean();reject(new Error('не удалось загрузить исходное медиа'))};
+    const aborted=()=>{clean();reject(new Error('экспорт отменён'))};
+    const check=()=>{
+      if(type==='image'){if(element.complete&&element.naturalWidth>0){clean();resolve()}else if(element.complete)failed()}
+      else if(element.error)failed();else if(element.readyState>=2){clean();resolve()}
+    };
+    element.addEventListener(type==='image'?'load':'loadeddata',check);element.addEventListener('error',failed);signal.addEventListener('abort',aborted,{once:true});
+    timer=setTimeout(()=>{clean();reject(new Error('время загрузки исходного медиа истекло'))},15000);
+    if(signal.aborted)aborted();else{if(type!=='image')element.preload='auto';check()}
+  });
+}
+function seekExportMedia(element,target,signal){
+  if(Math.abs(element.currentTime-target)<.5/composition.fps&&!element.seeking)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    let timer;
+    const clean=()=>{clearTimeout(timer);element.removeEventListener('seeked',done);element.removeEventListener('error',failed);signal.removeEventListener('abort',aborted)};
+    const done=()=>{clean();resolve()},failed=()=>{clean();reject(new Error('не удалось перейти к началу медиа'))},aborted=()=>{clean();reject(new Error('экспорт отменён'))};
+    element.addEventListener('seeked',done,{once:true});element.addEventListener('error',failed,{once:true});signal.addEventListener('abort',aborted,{once:true});
+    timer=setTimeout(()=>{clean();reject(new Error('время ожидания перехода по медиа истекло'))},15000);
+    try{if(signal.aborted){aborted();return}element.currentTime=target;if(!element.seeking)done()}catch{failed()}
+  });
+}
 let exportSession=null;
 async function exportComposition(){
   if(exportSession)return;
   if(clips.some(c=>c.missing&&isLayerVisible(c)&&c.start<workArea.end&&c.start+c.duration>workArea.start)){toast('Найдите отсутствующие исходники перед экспортом');return}
   if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){toast('Экспорт WebM не поддерживается этим браузером');return}
   const startTime=seconds,wasPlaying=playing,renderStart=workArea.start,renderDuration=workArea.end-workArea.start;
-  const session={finished:false,cancelled:false,completed:false,recorder:null,stream:null,raf:null,audioDestination:null,audioConnections:[]};exportSession=session;
+  const session={finished:false,cancelled:false,completed:false,recorder:null,stream:null,renderTimer:null,audioDestination:null,audioConnections:[],abort:new AbortController()};exportSession=session;
   const overlay=document.createElement('div');overlay.className='export-overlay';overlay.innerHTML='<div class="export-dialog" role="dialog" aria-modal="true" aria-label="Экспорт композиции"><strong>Экспорт композиции</strong><span class="export-progress">Подготовка…</span><button type="button" class="export-cancel">Отменить</button></div>';document.body.append(overlay);
   function finish(message){
-    if(session.finished)return;session.finished=true;
-    if(session.raf!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(session.raf);
+    if(session.finished)return;session.finished=true;session.abort.abort();
+    if(session.renderTimer!==null)clearTimeout(session.renderTimer);
     session.audioConnections.forEach(node=>{try{node.disconnect(session.audioDestination)}catch{}});
-    session.stream?.getTracks().forEach(track=>track.stop());overlay.remove();exportSession=null;
+    session.stream?.getTracks().forEach(track=>track.stop());session.canvas?.remove();overlay.remove();exportSession=null;
     playing=wasPlaying;seconds=startTime;for(const item of deferredMetadata.splice(0))applySourceMetadata(item.sourceId,item.url,item.duration);if(wasPlaying)startPlay();else updatePlayhead();
     const playButton=document.querySelector('#playBtn');if(playButton)playButton.innerHTML=icon(playing?'pause':'play',14);
     toast(message);
@@ -242,10 +268,18 @@ async function exportComposition(){
   overlay.querySelector('.export-cancel').onclick=session.cancel;
   playing=false;clearInterval(timer);updatePlayhead();
   try{
-    const canvas=document.createElement('canvas');canvas.width=Math.round(composition.width*previewQuality);canvas.height=Math.round(composition.height*previewQuality);
+    // Chromium may not capture frames from a detached canvas. Keep it rendered
+    // off-screen for the lifetime of the recording, then remove it afterwards.
+    const canvas=document.createElement('canvas');canvas.width=Math.round(composition.width*previewQuality);canvas.height=Math.round(composition.height*previewQuality);canvas.style.cssText='position:fixed;left:-10000px;top:0;pointer-events:none';document.body.append(canvas);session.canvas=canvas;
     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('не удалось создать холст');
     session.stream=canvas.captureStream(composition.fps);
     const intersects=c=>isLayerVisible(c)&&c.start<workArea.end&&c.start+c.duration>workArea.start;
+    const sourceLayers=clips.filter(c=>intersects(c)&&c.url&&['image','video','audio'].includes(c.type));
+    const sources=sourceLayers.map(layer=>({layer,element:layer.type==='audio'?layer.media:visualElements.get(layer.id)}));
+    if(sources.some(source=>!source.element))throw new Error('исходное медиа недоступно');
+    overlay.querySelector('.export-progress').textContent='Загрузка исходных медиа…';
+    await Promise.all(sources.map(({layer,element})=>waitForExportMedia(element,layer.type,session.abort.signal)));if(session.finished)return;
+    await Promise.all(sources.filter(({layer})=>layer.type!=='image'&&renderStart>=layer.start&&renderStart<layer.start+layer.duration).map(({layer,element})=>seekExportMedia(element,Math.max(0,(layer.sourceOffset||0)+renderStart-layer.start),session.abort.signal)));if(session.finished)return;
     const audioElements=clips.filter(c=>intersects(c)&&c.media).map(c=>c.media);
     clips.filter(c=>intersects(c)&&c.type==='video'&&c.url).forEach(c=>{const video=visualElements.get(c.id);if(video)audioElements.push(video)});
     if(audioElements.length){
@@ -268,7 +302,11 @@ async function exportComposition(){
       if(session.error||!session.completed||!chunks.length){finish('Ошибка экспорта: '+(session.error||'запись прервана или не содержит данных'));return}
       try{const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${projectName.replace(/[^a-z0-9а-яё_-]+/gi,'_')||'evrik-video'}.webm`;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);finish('Готово · видео сохранено в WebM')}catch{finish('Ошибка экспорта: не удалось сохранить файл')}
     };
-    seconds=renderStart;playing=true;updatePlayhead();if(session.finished)return;recorder.start(250);
+    seconds=renderStart;updatePlayhead();
+    // Prime the canvas capture before recording starts.
+    for(let warm=0;warm<4;warm++){if(session.finished)return;drawExportFrame(ctx,seconds);await new Promise(resolve=>setTimeout(resolve,75))}
+    if(session.finished)return;
+    playing=true;updatePlayhead();if(session.finished)return;recorder.start(250);drawExportFrame(ctx,seconds);
     const started=performance.now();
     const render=()=>{
       if(session.finished)return;
@@ -276,10 +314,10 @@ async function exportComposition(){
         const elapsed=(performance.now()-started)/1000;seconds=Math.min(workArea.end,renderStart+elapsed);updatePlayhead();drawExportFrame(ctx,seconds);
         overlay.querySelector('.export-progress').textContent=`${Math.min(100,Math.floor(elapsed/renderDuration*100))}% · ${canvas.width} × ${canvas.height}`;
         if(elapsed>=renderDuration){session.completed=true;recorder.stop();return}
-        session.raf=requestAnimationFrame(render);
+        session.renderTimer=setTimeout(render,Math.max(4,1000/composition.fps));
       }catch(error){session.error=error?.message||'ошибка рендеринга';try{if(recorder.state!=='inactive')recorder.stop()}catch{}finish('Ошибка экспорта: '+session.error)}
     };
-    session.raf=requestAnimationFrame(render);
+    render();
   }catch(error){finish('Ошибка экспорта: '+(error?.message||'не удалось запустить запись'))}
 }
 // Project files describe sources, not temporary object URLs. History snapshots
