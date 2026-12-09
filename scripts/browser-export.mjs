@@ -11,7 +11,11 @@ let browser;
 try{
   await server.listen();
   const url=`http://127.0.0.1:${server.httpServer.address().port}/`;
-  browser=await puppeteer.launch({executablePath,headless:true,args:['--no-sandbox','--no-zygote','--in-process-gpu','--disable-features=AudioServiceOutOfProcess,IsolateOrigins,site-per-process','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const args=['--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required'];
+  // The optional Lambda headless-shell binary needs software-rendering flags;
+  // normal Chrome on CI should use Puppeteer's standard headless settings.
+  if(process.env.EVRIK_CHROME_SHELL==='1')args.push('--no-zygote','--in-process-gpu','--disable-features=AudioServiceOutOfProcess,IsolateOrigins,site-per-process','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader');
+  browser=await puppeteer.launch({executablePath,headless:true,args,ignoreDefaultArgs:['--mute-audio'],dumpio:process.env.EVRIK_DEBUG_BROWSER==='1'});
   const page=await browser.newPage();await page.setViewport({width:1440,height:900});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(url,{waitUntil:'domcontentloaded'});
@@ -33,9 +37,9 @@ try{
     const objectURL=URL.createObjectURL.bind(URL);URL.createObjectURL=blob=>{if(blob.type.startsWith('video/webm')&&!(blob instanceof File))window.__exported.push(blob);return objectURL(blob)};
     const capture=HTMLCanvasElement.prototype.captureStream;HTMLCanvasElement.prototype.captureStream=function(...args){window.__canvasWasAttached.push(this.isConnected);return capture.apply(this,args)};
     const anchorClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(!this.download.endsWith('.webm'))anchorClick.call(this)};
-    return window.__sourceFile.size;
+    const probe=new AudioContext(),decoded=await probe.decodeAudioData(await window.__sourceFile.arrayBuffer()),data=decoded.getChannelData(0);let energy=0;for(const value of data)energy+=value*value;await probe.close();return {size:window.__sourceFile.size,rms:Math.sqrt(energy/data.length)};
   });
-  assert.ok(sourceSize>1024,`Source media was not recorded: ${sourceSize} bytes`);
+  assert.ok(sourceSize.size>1024,`Source media was not recorded: ${JSON.stringify(sourceSize)}`);assert.ok(sourceSize.rms>.01,`Source audio was not recorded: ${JSON.stringify(sourceSize)}`);
   await page.$eval('.right-tabs button:nth-child(3)',button=>button.click());
   await page.evaluate(()=>{for(const [id,value] of [['compWidth','320'],['compHeight','240'],['compFps','10'],['compDuration','1']])document.getElementById(id).value=value;document.querySelector('.settings-dialog').requestSubmit();document.querySelector('#jumpStart').click()});
   await page.evaluate(()=>{const input=document.querySelector('#fileInput'),files=new DataTransfer();files.items.add(window.__sourceFile);input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}))});
@@ -58,7 +62,8 @@ try{
     return {status,attached:window.__canvasWasAttached,size:blob.size,audio:audioResult,pixel};
   });
   assert.equal(errors.length,0,`Browser errors: ${errors.join('; ')}`);
-  assert.match(result.status,/Готово/);assert.deepEqual(result.attached,[true]);assert.ok(result.size>1024,`Export was empty: ${JSON.stringify(result)}`);
+  assert.match(result.status,/Готово/);assert.deepEqual(result.attached,[true]);
+  assert.ok(result.size>1024,`Export was empty: ${JSON.stringify(result)}`);
   assert.ok(result.audio?.rms>.01,`Audio missing: ${JSON.stringify(result.audio)}`);
   assert.ok(result.pixel[2]>140&&result.pixel[0]<100,`Unexpected video frame: ${result.pixel}`);
   console.log(`Browser WebM export passed: ${result.size} bytes, audio RMS ${result.audio.rms.toFixed(3)}, frame ${result.pixel.join(',')}`);

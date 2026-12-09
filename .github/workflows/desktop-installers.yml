@@ -38,12 +38,12 @@ jobs:
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           set +e
           set -o pipefail
-          EVRIK_CHROME="$chrome" npm run test:browser 2>&1 | tee browser-test.log
+          EVRIK_CHROME="$chrome" EVRIK_DEBUG_BROWSER=1 npm run test:browser 2>&1 | tee browser-test.log
           status=$?
           if [ "$status" -ne 0 ]; then
             echo "## Browser export test failure" >> "$GITHUB_STEP_SUMMARY"
             tail -n 30 browser-test.log >> "$GITHUB_STEP_SUMMARY"
-            diagnostics=$(tail -n 20 browser-test.log | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            diagnostics=$({ head -n 18 browser-test.log; tail -n 18 browser-test.log; } | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
             echo "::error title=Browser export test failed::$diagnostics"
             exit "$status"
           fi
