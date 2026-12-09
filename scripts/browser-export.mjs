@@ -35,7 +35,10 @@ try{
   await page.waitForFunction(()=>{const v=document.querySelector('#sourceVideo');return !v.seeking&&Math.abs(v.currentTime-.4)<.06},{timeout:15000});
   await page.$eval('#trimIn',button=>button.click());
   await page.waitForFunction(()=>{const v=document.querySelector('#sourceVideo');return !v.seeking&&Math.abs(v.currentTime-.4)<.06&&document.querySelector('#toast').textContent.includes('Начало слоя')},{timeout:15000});
-  await page.$eval('#undoBtn',button=>button.click());await page.$eval('#jumpStart',button=>button.click());
+  await page.evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('#stepForward').click();document.querySelector('#trimOut').click();for(let i=0;i<2;i++)document.querySelector('#stepBack').click()});
+  await page.keyboard.press('BracketLeft');
+  await page.waitForFunction(()=>{const v=document.querySelector('#sourceVideo');return !v.seeking&&Math.abs(v.currentTime-.4)<.06&&document.querySelector('#toast').textContent.includes('совмещено')},{timeout:15000});
+  await page.evaluate(()=>{for(let i=0;i<3;i++)document.querySelector('#undoBtn').click();document.querySelector('#jumpStart').click()});
   await page.$eval('[data-select="title"] .layer-eye',button=>button.click());
   await page.$eval('[data-select="grain"] .layer-eye',button=>button.click());
   await page.$eval('#exportBtn',button=>button.click());
