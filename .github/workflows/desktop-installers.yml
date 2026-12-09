@@ -79,7 +79,12 @@ jobs:
             tag="v$version"
           fi
           set +e
-          gh release create "$tag" release/* \
+          mapfile -d '' assets < <(find release -maxdepth 1 -type f -print0)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No installer files found to publish" >&2
+            exit 1
+          fi
+          gh release create "$tag" "${assets[@]}" \
             --title "Evrik Studio $tag" \
             --target "$GITHUB_SHA" \
             --generate-notes > release-publish.log 2>&1
