@@ -289,6 +289,48 @@ describe('Evrik Studio editor interactions',()=>{
     const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});const clip=document.querySelector('[data-clip="music"]');clip.setPointerCapture=vi.fn();clip.querySelector('[data-trim="right"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:-50}));clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}));expect(document.querySelector('[data-clip="music"]')).toBeNull();expect(document.querySelectorAll('[data-clip="title"] [data-keyframe-key="opacity"]')).toHaveLength(2);
   });
+  it('cancels an active export without downloading and restores the editor',()=>{
+    const ctx={canvas:null,fillRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),stroke:vi.fn(),setLineDash:vi.fn(),fillText:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};
+    const track={stop:vi.fn()},stream={addTrack:vi.fn(),getTracks:()=>[track]},recorders=[];HTMLCanvasElement.prototype.captureStream=()=>stream;
+    class Recorder{static isTypeSupported=()=>true;constructor(){this.mimeType='video/webm';this.state='inactive';recorders.push(this)}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['partial'])});this.onstop?.()}}window.MediaRecorder=Recorder;
+    vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(()=>123);const cancelFrame=vi.spyOn(globalThis,'cancelAnimationFrame').mockImplementation(()=>{}),download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();expect(document.querySelector('.export-dialog')).toBeTruthy();document.querySelector('#exportBtn').click();expect(recorders).toHaveLength(1);
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}));expect(document.querySelectorAll('.track-row')).toHaveLength(4);
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));expect(document.querySelector('.export-dialog')).toBeNull();expect(track.stop).toHaveBeenCalled();expect(cancelFrame).toHaveBeenCalledWith(123);expect(download).not.toHaveBeenCalled();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:03:05');expect(document.querySelector('#toast').textContent).toContain('отменён');
+  });
+  it('reports audio mixing failure instead of silently exporting without sound',async()=>{
+    HTMLCanvasElement.prototype.getContext=function(){return {canvas:this}};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({addTrack:vi.fn(),getTracks:()=>[track]});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'with-sound.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    class BrokenAudioContext{resume(){return Promise.reject(new Error('звук недоступен'))}}vi.stubGlobal('AudioContext',BrokenAudioContext);class Recorder{static isTypeSupported=()=>true}window.MediaRecorder=Recorder;const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();await vi.waitFor(()=>expect(document.querySelector('#toast').textContent).toContain('звук недоступен'));expect(document.querySelector('.export-dialog')).toBeNull();expect(track.stop).toHaveBeenCalled();expect(download).not.toHaveBeenCalled();
+  });
+  it('reports recording start failures and stops the capture stream',()=>{
+    HTMLCanvasElement.prototype.getContext=function(){return {canvas:this}};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({getTracks:()=>[track]});class Recorder{static isTypeSupported=()=>true;start(){throw new Error('запись недоступна')}}window.MediaRecorder=Recorder;
+    const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('запись недоступна');expect(document.querySelector('.export-dialog')).toBeNull();expect(track.stop).toHaveBeenCalled();expect(download).not.toHaveBeenCalled();
+  });
+  it('rejects an empty recording rather than offering a broken WebM',()=>{
+    const ctx={canvas:null,fillRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),stroke:vi.fn(),setLineDash:vi.fn(),fillText:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({getTracks:()=>[track]});
+    class Recorder{static isTypeSupported=()=>true;start(){}stop(){this.onstop?.()}}window.MediaRecorder=Recorder;vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(cb=>{cb(0);return 1});vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValue(20000);const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('не содержит данных');expect(track.stop).toHaveBeenCalled();expect(download).not.toHaveBeenCalled();
+  });
+  it('cancels while audio initialization is pending without starting a later recording',async()=>{
+    HTMLCanvasElement.prototype.getContext=function(){return {canvas:this}};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({getTracks:()=>[track]});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'source.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    let resume;class PendingAudioContext{resume(){return new Promise(resolve=>{resume=resolve})}}vi.stubGlobal('AudioContext',PendingAudioContext);const created=vi.fn();class Recorder{static isTypeSupported=()=>true;constructor(){created()}}window.MediaRecorder=Recorder;
+    document.querySelector('#exportBtn').click();expect(document.querySelector('.export-dialog')).toBeTruthy();document.querySelector('.export-cancel').click();expect(track.stop).toHaveBeenCalled();resume();await Promise.resolve();await Promise.resolve();expect(created).not.toHaveBeenCalled();expect(document.querySelector('.export-dialog')).toBeNull();expect(document.querySelector('#toast').textContent).toContain('отменён');
+  });
+  it('stops and reports a rendering failure instead of silently dropping layers',()=>{
+    const ctx={canvas:null,fillRect:vi.fn(()=>{throw new Error('ошибка холста')})};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({getTracks:()=>[track]});
+    class Recorder{static isTypeSupported=()=>true;start(){this.state='recording'}stop(){this.state='inactive';this.onstop?.()}}window.MediaRecorder=Recorder;vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(cb=>{cb(0);return 1});vi.spyOn(performance,'now').mockReturnValue(0);const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('ошибка холста');expect(track.stop).toHaveBeenCalled();expect(download).not.toHaveBeenCalled();expect(document.querySelector('.export-dialog')).toBeNull();
+  });
+  it('reports playback failures while exporting instead of silently recording missing media',async()=>{
+    HTMLCanvasElement.prototype.getContext=function(){return {canvas:this}};const track={stop:vi.fn()};HTMLCanvasElement.prototype.captureStream=()=>({addTrack:vi.fn(),getTracks:()=>[track]});
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['video'],'broken.mp4',{type:'video/mp4'})]});input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#workStart').click();
+    HTMLMediaElement.prototype.play=vi.fn(()=>Promise.reject(new Error('blocked')));class AudioCtx{constructor(){this.destination={}}resume(){return Promise.resolve()}createMediaStreamDestination(){return{stream:{getAudioTracks:()=>[]}}}createMediaElementSource(){return{connect:vi.fn(),disconnect:vi.fn()}}}vi.stubGlobal('AudioContext',AudioCtx);
+    class Recorder{static isTypeSupported=()=>true;start(){this.state='recording'}stop(){this.state='inactive';this.onstop?.()}}window.MediaRecorder=Recorder;vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(()=>5);const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();await vi.waitFor(()=>expect(document.querySelector('#toast').textContent).toContain('не удалось воспроизвести'));expect(track.stop).toHaveBeenCalled();expect(download).not.toHaveBeenCalled();expect(document.querySelector('.export-dialog')).toBeNull();
+  });
   it('reports unsupported WebM export instead of failing silently',()=>{
     document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('не поддерживается');
   });

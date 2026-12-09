@@ -471,3 +471,9 @@ button { color:#d0d0d0; }
 .missing-asset .asset-info span { color:#e6a18d; }
 .relink-asset { border:1px solid #9b705f; background:#49342d; color:#f3d4c5; padding:3px 5px; font-size:10px; }
 .relink-asset:hover { background:#684a3c; }
+.export-overlay { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; background:#0009; }
+.export-dialog { width:290px; display:flex; flex-direction:column; gap:14px; padding:18px; border:1px solid #111; background:#343434; color:#eee; box-shadow:0 8px 28px #0009; }
+.export-dialog strong { font-size:13px; }
+.export-progress { color:#c0c0c0; font:11px Arial,sans-serif; }
+.export-cancel { align-self:flex-end; padding:5px 14px; border:1px solid #111; background:#4a4a4a; color:#eee; }
+.export-cancel:hover { background:#606060; }
