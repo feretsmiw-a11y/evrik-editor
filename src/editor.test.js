@@ -266,6 +266,29 @@ describe('Evrik Studio editor interactions',()=>{
     document.querySelector('#jumpStart').click();document.querySelector('#playBtn').click();tick();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:05');
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));tick();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:21');document.querySelector('#playBtn').click();expect(clear).toHaveBeenCalled();interval.mockRestore();clear.mockRestore();now.mockRestore();
   });
+  it('moves layer keyframes with the clip and preserves them through undo and duplication',()=>{
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});const clip=document.querySelector('[data-clip="title"]');clip.setPointerCapture=vi.fn();
+    clip.querySelector('[data-move]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:50}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:100}));clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    const key=()=>document.querySelector('[data-clip="title"] [data-keyframe-key="opacity"][data-keyframe-index="0"]');expect(key().title).toContain('00:00:02:00');expect(document.querySelector('[data-clip="title"] [data-keyframe-key="opacity"][data-keyframe-index="1"]').title).toContain('00:00:03:05');
+    document.querySelector('#undoBtn').click();expect(key().title).toContain('00:00:00:00');document.querySelector('#redoBtn').click();expect(key().title).toContain('00:00:02:00');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'d',ctrlKey:true,bubbles:true}));const copy=document.querySelector('.clip.chosen'),original=document.querySelector('[data-clip="title"]');expect(copy.style.left).toBe(original.style.left);expect(copy.querySelector('[data-keyframe-key="opacity"]').title).toContain('00:00:02:00');
+  });
+  it('reorders visual layers in preview and export, with undo and keyboard shortcuts',()=>{
+    const ctx={canvas:null,fillRect:vi.fn(),fillText:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),rotate:vi.fn(),scale:vi.fn()};HTMLCanvasElement.prototype.getContext=function(){ctx.canvas=this;return ctx};
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['a'],'a.png',{type:'image/png'}),new File(['b'],'b.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const order=()=>[...document.querySelectorAll('.track-row')].slice(0,2).map(el=>el.dataset.row),initial=order();document.querySelector('#trackScroller').scrollLeft=120;document.querySelector('#trackScroller').scrollTop=40;document.querySelector('#layerDown').click();expect(order()).toEqual([...initial].reverse());expect(document.querySelector('#trackScroller').scrollLeft).toBe(120);expect(document.querySelector('#trackLabels').scrollTop).toBe(40);
+    const images=[...document.querySelectorAll('.preview-scene img[data-layer-id]')];expect(Number(images.find(el=>el.dataset.layerId===initial[1]).style.zIndex)).toBeGreaterThan(Number(images.find(el=>el.dataset.layerId===initial[0]).style.zIndex));
+    document.querySelector('#undoBtn').click();expect(order()).toEqual(initial);document.querySelector('#redoBtn').click();expect(order()).toEqual([...initial].reverse());
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',ctrlKey:true,altKey:true,bubbles:true}));expect(order()).toEqual(initial);document.querySelector('#layerDown').click();
+    document.querySelectorAll('.preview-scene img[data-layer-id]').forEach(el=>Object.defineProperty(el,'complete',{configurable:true,value:true}));document.querySelector('#workStart').click();document.querySelector('#stepForward').click();document.querySelector('#workEnd').click();
+    HTMLCanvasElement.prototype.captureStream=()=>({addTrack:vi.fn(),getTracks:()=>[{stop:vi.fn()}]});class Recorder{static isTypeSupported=()=>true;constructor(){this.mimeType='video/webm'}start(){}stop(){this.ondataavailable?.({data:new Blob(['webm'])});this.onstop?.()}}window.MediaRecorder=Recorder;vi.spyOn(globalThis,'requestAnimationFrame').mockImplementation(cb=>{cb(0);return 1});vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValue(20000);vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    document.querySelector('#exportBtn').click();expect(ctx.drawImage.mock.calls.map(call=>call[0].dataset.layerId)).toEqual(initial);
+  });
+  it('clears the previous keyframe selection when dragging another layer',()=>{
+    const marker=document.querySelector('[data-clip="title"] .keyframe-marker');marker.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    const scroller=document.querySelector('#trackScroller');vi.spyOn(scroller,'getBoundingClientRect').mockReturnValue({left:0,width:900});const clip=document.querySelector('[data-clip="music"]');clip.setPointerCapture=vi.fn();clip.querySelector('[data-trim="right"]').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientX:0}));clip.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:-50}));clip.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}));expect(document.querySelector('[data-clip="music"]')).toBeNull();expect(document.querySelectorAll('[data-clip="title"] [data-keyframe-key="opacity"]')).toHaveLength(2);
+  });
   it('reports unsupported WebM export instead of failing silently',()=>{
     document.querySelector('#exportBtn').click();expect(document.querySelector('#toast').textContent).toContain('не поддерживается');
   });
