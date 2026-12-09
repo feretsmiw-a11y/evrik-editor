@@ -266,6 +266,16 @@ describe('Evrik Studio editor interactions',()=>{
     const replacement=probes.filter(el=>el.dataset.sourceProbe===id).at(-1);expect(replacement).not.toBe(old);Object.defineProperty(old,'duration',{configurable:true,value:2});old.dispatchEvent(new Event('loadedmetadata'));expect(document.querySelector('.asset-info span').textContent).not.toContain('00:02');
     Object.defineProperty(replacement,'duration',{configurable:true,value:6});replacement.dispatchEvent(new Event('loadedmetadata'));expect(document.querySelector('.asset-info span').textContent).toContain('00:06');expect(parseFloat(document.querySelector('.clip.chosen').style.width)).toBeCloseTo(6/18*100);spy.mockRestore();
   });
+  it('seeks paused audio and video to the playhead before resuming playback',()=>{
+    document.querySelector('#jumpStart').click();
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['audio'],'sound.wav',{type:'audio/wav'}),new File(['video'],'video.webm',{type:'video/webm'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    for(let i=0;i<5;i++)document.querySelector('#stepForward').click();
+    const video=document.querySelector('#sourceVideo');video.currentTime=0;
+    const audioPlay=vi.spyOn(MockAudio.prototype,'play');let videoStart;HTMLMediaElement.prototype.play=vi.fn(function(){videoStart=this.currentTime;return Promise.resolve()});
+    document.querySelector('#playBtn').click();
+    expect(audioPlay).toHaveBeenCalled();expect(audioPlay.mock.instances[0].currentTime).toBeCloseTo(.2);expect(videoStart).toBeCloseTo(.2);
+    document.querySelector('#playBtn').click();
+  });
   it('keeps playback aligned with elapsed time after delayed timer callbacks',()=>{
     let tick;const interval=vi.spyOn(globalThis,'setInterval').mockImplementation(cb=>{tick=cb;return 11}),clear=vi.spyOn(globalThis,'clearInterval').mockImplementation(()=>{}),now=vi.spyOn(performance,'now').mockReturnValueOnce(0).mockReturnValueOnce(1200).mockReturnValueOnce(1800);
     document.querySelector('#jumpStart').click();document.querySelector('#playBtn').click();tick();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:01:05');

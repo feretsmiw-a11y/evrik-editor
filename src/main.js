@@ -156,7 +156,7 @@ function applyPreview(){
       el.style.transform=`translate(${(tr.x-composition.width/2)*(frame.clientWidth||750)/composition.width}px, ${(tr.y-composition.height/2)*(frame.clientHeight||422)/composition.height}px) scale(${tr.scale/100}) rotate(${tr.rotation}deg)`;syncLayerMasks(el,layer);
       if(layer.type==='video'){
         const target=Math.max(0,(layer.sourceOffset||0)+seconds-layer.start);
-        if(visible&&Math.abs(el.currentTime-target)>(playing?.35:.5/composition.fps))try{el.currentTime=target}catch{}
+        if(visible&&Math.abs(el.currentTime-target)>(playing && !el.paused ? .35 : .5/composition.fps))try{el.currentTime=target}catch{}
         el.volume=Math.max(0,Math.min(1,masterVolume*Math.pow(10,valueAt(layer,'audioLevel')/20)));
         if(playing&&visible){if(el.paused)startMediaPlayback(el)}else if(!el.paused)el.pause();
       }
@@ -164,7 +164,7 @@ function applyPreview(){
   }
   const grainLayer=clips.find(c=>c.type==='effect'&&active(c));
   frame.querySelector('.scene-grain').style.opacity=String(grainLayer?.effects?.find(fx=>fx.name==='Плёночное зерно')?.amount/100||(grainLayer?.name.includes('зерно')?.12:0));
-  clips.filter(c=>c.media).forEach(c=>{c.media.volume=Math.max(0,Math.min(1,masterVolume*Math.pow(10,valueAt(c,'audioLevel')/20)));if(playing&&active(c)){const target=Math.max(0,(c.sourceOffset||0)+seconds-c.start);if(Math.abs(c.media.currentTime-target)>.4)c.media.currentTime=target;if(c.media.paused)startMediaPlayback(c.media)}else if(!c.media.paused)c.media.pause()});
+  clips.filter(c=>c.media).forEach(c=>{c.media.volume=Math.max(0,Math.min(1,masterVolume*Math.pow(10,valueAt(c,'audioLevel')/20)));if(playing&&active(c)){const target=Math.max(0,(c.sourceOffset||0)+seconds-c.start);if(Math.abs(c.media.currentTime-target)>(c.media.paused ? .5/composition.fps : .4))c.media.currentTime=target;if(c.media.paused)startMediaPlayback(c.media)}else if(!c.media.paused)c.media.pause()});
 }
 
 function draw(){
