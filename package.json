@@ -2,7 +2,10 @@
   "name": "evrik-editor",
   "productName": "Evrik Studio",
   "description": "AE-inspired desktop video editor",
-  "author": "Evrik Studio",
+  "author": {
+    "name": "Evrik Studio",
+    "email": "noreply@example.com"
+  },
   "version": "1.0.0",
   "private": true,
   "type": "module",
