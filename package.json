@@ -6,7 +6,7 @@
     "name": "Evrik Studio",
     "email": "noreply@example.com"
   },
-  "version": "1.0.18",
+  "version": "1.0.19",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
