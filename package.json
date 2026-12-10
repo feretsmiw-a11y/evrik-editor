@@ -6,7 +6,7 @@
     "name": "Evrik Studio",
     "email": "noreply@example.com"
   },
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -21,7 +21,9 @@
     "installer:mac": "npm run build && electron-builder --mac dmg --publish never",
     "test": "vitest run",
     "preview": "vite preview --host 0.0.0.0",
-    "test:browser": "node scripts/browser-export.mjs"
+    "test:browser": "node scripts/browser-export.mjs",
+    "test:interface": "node scripts/interface-smoke.mjs",
+    "test:desktop": "node scripts/desktop-smoke.mjs"
   },
   "overrides": {
     "glob": "^15.0.3",

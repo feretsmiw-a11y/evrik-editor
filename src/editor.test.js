@@ -29,6 +29,19 @@ describe('Evrik Studio editor interactions',()=>{
     expect(document.querySelector('.panel-head h2').textContent).toBe('Проект');
     expect(document.querySelector('.timeline')).toBeTruthy();
   });
+  it('opens classic menus, runs editor commands, closes menus, and supports the toolbar',()=>{
+    const menu=label=>[...document.querySelectorAll('.ae-menu-trigger')].find(button=>button.textContent===label);
+    menu('Слой').click();expect(menu('Слой').getAttribute('aria-expanded')).toBe('true');expect(document.querySelector('[data-menu-command="addLayer"]').closest('.ae-menu-popup').hidden).toBe(false);
+    document.querySelector('[data-menu-command="addLayer"]').click();expect(document.querySelectorAll('.track-row')).toHaveLength(5);expect(document.querySelector('.ae-menu-popup:not([hidden])')).toBeNull();
+    menu('Правка').click();document.querySelector('[data-menu-command="undoBtn"]').click();expect(document.querySelectorAll('.track-row')).toHaveLength(4);
+    document.querySelector('[data-tool-action="text"]').click();expect(document.querySelectorAll('.track-row')).toHaveLength(5);document.querySelector('[data-tool-action="mask"]').click();expect(document.querySelectorAll('.mask-row')).toHaveLength(1);
+    menu('Файл').click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));expect(document.querySelector('.ae-menu-popup:not([hidden])')).toBeNull();
+    menu('Вид').click();document.querySelector('#playBtn').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true}));expect(document.querySelector('.ae-menu-popup:not([hidden])')).toBeNull();
+  });
+  it('accepts files dropped on the import area and does not add a dummy asset for an empty timeline drop',()=>{
+    const file=new File(['image'],'cover.png',{type:'image/png'}),drop=document.querySelector('#dropzone'),event=new Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(event,'dataTransfer',{value:{files:[file]}});drop.dispatchEvent(event);expect(document.querySelector('#sourceImage')).toBeTruthy();expect(document.querySelector('.asset-info b').textContent).toBe('cover.png');
+    const before=document.querySelectorAll('.track-row').length,dropEvent=new Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(dropEvent,'dataTransfer',{value:{files:[],getData:()=>''}});document.querySelector('#trackScroller').dispatchEvent(dropEvent);expect(document.querySelectorAll('.track-row')).toHaveLength(before);
+  });
   it('parents layers, inherits parent transforms, prevents cycles, and applies Easy Ease',()=>{
     const parent=document.querySelector('#parentSelect');expect([...parent.options].some(option=>option.value==='video')).toBe(true);
     parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));

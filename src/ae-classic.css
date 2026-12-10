@@ -477,3 +477,20 @@ button { color:#d0d0d0; }
 .export-progress { color:#c0c0c0; font:11px Arial,sans-serif; }
 .export-cancel { align-self:flex-end; padding:5px 14px; border:1px solid #111; background:#4a4a4a; color:#eee; }
 .export-cancel:hover { background:#606060; }
+
+/* Functional application menu and toolbar (the native Electron menu is hidden). */
+.ae-menubar { position:relative; z-index:30; overflow:visible; }
+.ae-menu { position:relative; height:100%; }
+.ae-menu-trigger { height:100%; padding:0 9px; border:0; color:inherit; background:transparent; font:inherit; cursor:pointer; }
+.ae-menu-trigger:hover,.ae-menu-trigger[aria-expanded="true"] { background:#4b4b4b; color:#fff; }
+.ae-menu-popup { position:absolute; top:100%; left:0; min-width:210px; padding:3px; background:#303030; border:1px solid #111; box-shadow:0 5px 12px #000b; }
+.ae-menu-popup[hidden] { display:none; }
+.ae-menu-popup button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:26px; padding:3px 7px; border:0; background:transparent; color:#ddd; text-align:left; white-space:nowrap; font:11px Arial,sans-serif; cursor:pointer; }
+.ae-menu-popup button:hover,.ae-menu-popup button:focus-visible { background:#515151; color:white; }
+.ae-menu-popup small { padding-left:16px; color:#aaa; font-size:10px; }
+.ae-tools button { width:25px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; color:#c6c6c6; font-size:15px; border:1px solid transparent; border-radius:2px; background:transparent; cursor:pointer; }
+.ae-tools button:hover { background:#515151; color:white; }
+.ae-tools button.tool-active { color:#eee; border-color:#646464; background:#494949; }
+/* Grid children must shrink to the workspace height; otherwise the preview
+   transport extends beneath the timeline and becomes impossible to click. */
+.workspace > .center, .workspace > .left-panel, .workspace > .right-panel { min-height:0; }
