@@ -56,6 +56,36 @@ describe('Evrik Studio editor interactions',()=>{
     change('#letterSpacing','25');document.querySelector('#undoBtn').click();expect(document.querySelector('#letterSpacing').value).toBe('12');
     change('#textColor','#ff0000');document.querySelector('#undoBtn').click();expect(document.querySelector('#textColor').value).toBe('#f8eadd');
   });
+  it('moves a visual layer in the composition with one undoable drag',()=>{
+    const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});
+    const title=document.querySelector('#sceneTitle');title.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:300,clientY:200}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:348,clientY:224}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true,clientX:348,clientY:224}));
+    expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(1056);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(588);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(540);
+    document.querySelector('#redoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(1056);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(588);
+  });
+  it('drags through rotated and scaled parents and updates position keyframes',async()=>{
+    document.querySelector('[data-select="video"]').click();for(const [key,value] of [['rotation','90'],['scale','50']]){const input=document.querySelector(`[data-prop="${key}"]`);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+    document.querySelector('[data-select="title"]').click();const parent=document.querySelector('#parentSelect');parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-key="x,y"]').click();
+    const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:148,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+    expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(348);
+    let blob;globalThis.URL.createObjectURL=vi.fn(value=>{if(value.type==='application/json')blob=value;return 'blob:test'});vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#saveProject').click();const project=JSON.parse(await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})),title=project.clips.find(layer=>layer.id==='title');expect(title.keyframes.y.at(-1).value).toBeCloseTo(348);expect(title.keyframes.y.at(-1).time).toBeCloseTo(3.2);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(540);
+  });
+  it('adds a position key without changing other keys and ends a cancelled pointer gesture',async()=>{
+    document.querySelector('[data-key="x,y"]').click();
+    for(let i=0;i<25;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));
+    const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});
+    document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:150,clientY:100}));document.dispatchEvent(new MouseEvent('pointercancel',{bubbles:true}));
+    document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:250,clientY:100}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(1060);
+    let blob;globalThis.URL.createObjectURL=vi.fn(value=>{if(value.type==='application/json')blob=value;return 'blob:test'});vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#saveProject').click();const project=JSON.parse(await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})),keys=project.clips.find(layer=>layer.id==='title').keyframes.x;
+    expect(keys).toHaveLength(2);expect(keys[0].value).toBe(960);expect(keys[0].time).toBeCloseTo(3.2);expect(keys[1].value).toBe(1060);expect(keys[1].time).toBeCloseTo(4.2);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);
+  });
+  it('selects visual layers on click and refuses to drag locked layers',()=>{
+    const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['image'],'layer.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
+    const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(document.querySelector('[data-select="title"]').classList.contains('selected')).toBe(true);
+    document.querySelector('[data-select="title"] .layer-lock').click();const lockedScene=document.querySelector('.preview-scene');vi.spyOn(lockedScene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:180,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(document.querySelector('#toast').textContent).toContain('заблокирован');
+  });
   it('parents layers, inherits parent transforms, prevents cycles, and applies Easy Ease',()=>{
     const parent=document.querySelector('#parentSelect');expect([...parent.options].some(option=>option.value==='video')).toBe(true);
     parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));
