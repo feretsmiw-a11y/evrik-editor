@@ -12,7 +12,7 @@ if(!executablePath)throw new Error('Set EVRIK_DESKTOP to the unpacked Electron e
 const userData=await mkdtemp(path.join(os.tmpdir(),'evrik-desktop-test-'));
 let browser;const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
 try{
-  browser=await puppeteer.launch({executablePath:path.resolve(executablePath),ignoreDefaultArgs:true,
+  browser=await puppeteer.launch({executablePath:path.resolve(executablePath),ignoreDefaultArgs:true,defaultViewport:null,
     args:['--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0',`--user-data-dir=${userData}`],
     env,timeout:45000,dumpio:process.env.EVRIK_DEBUG_BROWSER==='1'});
   const page=(await browser.pages())[0];

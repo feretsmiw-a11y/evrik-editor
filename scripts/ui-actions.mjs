@@ -15,7 +15,7 @@ export async function exerciseEditor(page){
   await menu('Правка');await page.click('[data-menu-command="undoBtn"]');assert.equal(await count(),initial,'Menu undo failed');
   await page.click('[data-tool-action="text"]');assert.equal(await count(),initial+1,'Toolbar text action failed');
   await page.click('[data-tool-action="mask"]');assert.equal(await page.$$eval('.mask-row',rows=>rows.length),1,'Toolbar mask action failed');
-  const wheelPanel=async(selector,deltaX,deltaY)=>{const box=await (await page.$(selector)).boundingBox();assert.ok(box,`Missing panel ${selector}`);await page.mouse.move(box.x+5,box.y+box.height/2);await page.mouse.wheel({deltaX,deltaY})};
+  const wheelPanel=async(selector,deltaX,deltaY)=>{const box=await (await page.$(selector)).boundingBox();assert.ok(box,`Missing panel ${selector}`);const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));const left=Math.max(0,box.x),right=Math.min(viewport.width,box.x+box.width),top=Math.max(0,box.y),bottom=Math.min(viewport.height,box.y+box.height);assert.ok(right-left>10&&bottom>top,`Panel ${selector} is outside the viewport`);await page.mouse.move(left+5,(top+bottom)/2);await page.mouse.wheel({deltaX,deltaY})};
   await page.$eval('.inspector-scroll',el=>{el.scrollTop=0});await wheelPanel('.inspector-scroll',0,550);
   await page.waitForFunction(()=>document.querySelector('.inspector-scroll').scrollTop>10,{timeout:10000});
   await page.click('.add-effect');await page.click('[data-effect-name="Размытие"]');assert.ok(await page.$('.effect-card'),'Effect could not be added from the scrolled inspector');
@@ -35,7 +35,6 @@ export async function exerciseEditor(page){
     const chooserPromise=page.waitForFileChooser({timeout:10000});await page.click('#uploadBtn');const chooser=await chooserPromise;await chooser.accept(files);
     await page.waitForFunction(()=>document.querySelectorAll('.asset').length>=32,{timeout:15000});
     const assetInfo=()=>page.$eval('#assetList',el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+5,r.y+r.height/2);return {client:el.clientHeight,scroll:el.scrollHeight,top:el.scrollTop,rect:r.toJSON(),hit:hit?.outerHTML.slice(0,160),screen:[innerWidth,innerHeight],focus:document.hasFocus()}});
-    console.log('Project list before wheel:',JSON.stringify(await assetInfo()));
     await page.bringToFront();await wheelPanel('#assetList',0,500);
     try{await page.waitForFunction(()=>document.querySelector('#assetList').scrollTop>10,{timeout:10000})}catch(error){console.error('Project list after wheel:',JSON.stringify(await assetInfo()));throw error}
     await wheelPanel('#trackLabels',0,350);await page.waitForFunction(()=>document.querySelector('#trackLabels').scrollTop>10,{timeout:10000});
