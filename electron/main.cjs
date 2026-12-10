@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('node:path');
 
 const isDev = !app.isPackaged;
@@ -44,6 +44,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   app.setAppUserModelId('com.evrik.studio');
   createWindow();
   app.on('activate', () => {

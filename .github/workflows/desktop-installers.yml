@@ -31,6 +31,23 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Test browser UI and WebM export
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          set +e
+          set -o pipefail
+          export EVRIK_CHROME="$chrome" EVRIK_DEBUG_BROWSER=1
+          { npm run test:browser && npm run test:interface; } 2>&1 | tee browser-test.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "## Browser export test failure" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 30 browser-test.log >> "$GITHUB_STEP_SUMMARY"
+            diagnostics=$({ head -n 18 browser-test.log; tail -n 18 browser-test.log; } | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Browser export test failed::$diagnostics"
+            exit "$status"
+          fi
       - name: Build installer
         shell: bash
         run: |
@@ -45,6 +62,36 @@ jobs:
             if [ -n "$diagnostics" ]; then
               echo "::error title=Installer diagnostics::$diagnostics"
             fi
+            exit "$status"
+          fi
+      - name: Test packaged Electron interactions (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          EVRIK_DESKTOP="release/linux-unpacked/evrik-editor" EVRIK_DEBUG_BROWSER=1 timeout 120s xvfb-run -a npm run test:desktop 2>&1 | tee desktop-test.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "## Desktop test failure" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 40 desktop-test.log >> "$GITHUB_STEP_SUMMARY"
+            diagnostics=$({ head -n 12 desktop-test.log; tail -n 20 desktop-test.log; } | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Desktop test failed::$diagnostics"
+            exit "$status"
+          fi
+      - name: Test packaged Electron interactions (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          EVRIK_DESKTOP="release/win-unpacked/Evrik Studio.exe" EVRIK_DEBUG_BROWSER=1 npm run test:desktop 2>&1 | tee desktop-test.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "## Desktop test failure" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 40 desktop-test.log >> "$GITHUB_STEP_SUMMARY"
+            diagnostics=$({ head -n 12 desktop-test.log; tail -n 20 desktop-test.log; } | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Desktop test failed::$diagnostics"
             exit "$status"
           fi
       - uses: actions/upload-artifact@v4
