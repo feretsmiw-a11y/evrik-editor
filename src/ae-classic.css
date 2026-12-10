@@ -506,3 +506,5 @@ button { color:#d0d0d0; }
 .align-buttons button { flex:1; min-height:22px; border:1px solid #444; border-radius:1px; color:#c8d8e5; background:#383838; font-size:10px; }
 .align-buttons button:hover { background:#4b4b4b; }
 .align-buttons button:focus-visible { outline:1px solid #6a9fcb; outline-offset:1px; }
+
+.layer-inspector-locked [aria-disabled="true"], .layer-inspector-locked input:read-only, .layer-inspector-locked input:disabled, .layer-inspector-locked select:disabled, .layer-inspector-locked textarea:read-only { opacity:.55; }
