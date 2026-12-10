@@ -10,6 +10,9 @@ export async function exerciseEditor(page){
   const menu=async label=>{const trigger=await page.$$('.ae-menu-trigger');for(const el of trigger)if(await el.evaluate(node=>node.textContent)===label){await el.click();return}throw new Error(`Menu not found: ${label}`)};
   const count=()=>page.$$eval('.track-row',rows=>rows.length);
   const initial=await count();
+  await page.click('#renameProject');await page.type('#projectNameInput','Test project');await page.keyboard.press('Enter');assert.equal(await page.$eval('#projectName',el=>el.textContent),'Test project','Project rename dialog failed');await page.click('#undoBtn');assert.equal(await page.$eval('#projectName',el=>el.textContent),'Night drive — тизер','Project rename undo failed');
+  await page.keyboard.down('Control');await page.keyboard.press('g');await page.keyboard.up('Control');await page.$eval('#gotoTimeInput',el=>el.value='00:00:04:00');await page.keyboard.press('Enter');assert.equal(await page.$eval('#timeCurrent',el=>el.textContent),'00:00:04:00','Timecode navigation failed');
+  await page.click('#timeCurrent');await page.$eval('#gotoTimeInput',el=>el.value='00:00:03:05');await page.keyboard.press('Enter');assert.equal(await page.$eval('#timeCurrent',el=>el.textContent),'00:00:03:05','Timecode restore failed');
   await menu('Композиция');await page.click('[data-menu-command="composition"]');await page.waitForSelector('.settings-dialog',{visible:true});await page.click('.settings-dialog [data-modal-close]');
   await menu('Слой');await page.click('[data-menu-command="addLayer"]');assert.equal(await count(),initial+1,'Menu did not add a text layer');
   await menu('Правка');await page.click('[data-menu-command="undoBtn"]');assert.equal(await count(),initial,'Menu undo failed');
@@ -102,5 +105,5 @@ export async function exerciseEditor(page){
     for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
   }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, layer naming and locking, keyframe copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, layer copy/paste, timecode navigation, keyboard movement, position alignment, layer naming and locking, keyframe copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }

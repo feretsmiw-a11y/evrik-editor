@@ -512,3 +512,7 @@ button { color:#d0d0d0; }
 .rename-body { display:flex; flex-direction:column; gap:7px; padding:16px 14px; color:#bbb; font-size:11px; }
 .rename-body input { width:100%; height:27px; padding:0 7px; border:1px solid #555; color:#eee; background:#202020; outline:none; }
 .rename-body input:focus { border-color:#6a9fcb; }
+
+#timeCurrent { cursor:pointer; }
+#timeCurrent:focus-visible { outline:1px solid #6a9fcb; outline-offset:2px; }
+.rename-body small { color:#999; }
