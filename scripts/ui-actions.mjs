@@ -44,6 +44,12 @@ export async function exerciseEditor(page){
   await page.click('[data-select="video"]');
   for(const [key,value] of [['rotation','90'],['scale','50']])await page.$eval(`[data-prop="${key}"]`,(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))},value);
   await page.click(`[data-select="${childId}"]`);await page.select('#parentSelect','video');await page.click('[data-key="x,y"]');
+  await page.click(`[data-expand-layer="${childId}"]`);
+  const propertyKey=`.property-track-row[data-property="x"] [data-keyframe-layer="${childId}"]`;
+  await page.click(propertyKey);await page.keyboard.down('Control');await page.keyboard.press('c');await page.keyboard.up('Control');
+  await page.click('#stepForward');await page.keyboard.down('Control');await page.keyboard.press('v');await page.keyboard.up('Control');
+  assert.equal(await page.$$eval(propertyKey,els=>els.length),2,'Keyframe paste did not add a position key');
+  await page.click('#undoBtn');assert.equal(await page.$$eval(propertyKey,els=>els.length),1,'Undo did not remove pasted keyframe');await page.click('#stepBack');await page.click(`[data-expand-layer="${childId}"]`);
   const parented=await page.$eval(`.scene-title[data-layer-id="${childId}"]`,el=>{const range=document.createRange();range.selectNodeContents(el);const r=range.getBoundingClientRect(),frame=el.parentElement.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,width:frame.width}});
   const beforeY=await page.$eval('[data-prop="y"]',el=>Number(el.value));
   await page.mouse.move(parented.x,parented.y);await page.mouse.down();await page.mouse.move(parented.x+25,parented.y,{steps:4});await page.mouse.up();
@@ -89,5 +95,5 @@ export async function exerciseEditor(page){
     for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
   }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, keyframe copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }
