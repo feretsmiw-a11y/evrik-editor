@@ -86,6 +86,40 @@ describe('Evrik Studio editor interactions',()=>{
     const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(document.querySelector('[data-select="title"]').classList.contains('selected')).toBe(true);
     document.querySelector('[data-select="title"] .layer-lock').click();const lockedScene=document.querySelector('.preview-scene');vi.spyOn(lockedScene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:180,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(document.querySelector('#toast').textContent).toContain('заблокирован');
   });
+  it('jumps to the selected layer boundaries with I/O and menu without changing the layer',()=>{
+    document.querySelector('#addLayer').click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true,cancelable:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:08:05');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true,cancelable:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:03:05');
+    document.querySelector('[data-menu-command="layerOut"]').click();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:08:05');
+    document.querySelector('[data-menu-command="layerIn"]').click();expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:03:05');
+    document.querySelector('#playBtn').click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'o',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:08:05');expect(document.querySelector('#playBtn').innerHTML).toContain('m8 5');
+    document.querySelector('#titleInput').dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:08:05');
+    document.querySelector('#undoBtn').click();expect(document.querySelectorAll('.track-row')).toHaveLength(4);
+  });
+  it('nudges visual layers by one or ten composition pixels with undo and redo',()=>{
+    const arrow=(key,shiftKey=false,target=document.body)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,bubbles:true,cancelable:true}));
+    arrow('ArrowRight');expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(961);
+    arrow('ArrowDown',true);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(550);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(540);document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);
+    document.querySelector('#redoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(961);document.querySelector('#redoBtn').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(550);
+    arrow('ArrowLeft',false,document.querySelector('#titleInput'));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(961);
+    document.querySelector('[data-select="title"] .layer-lock').click();arrow('ArrowLeft');expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(961);expect(document.querySelector('#toast').textContent).toContain('заблокирован');
+    document.querySelector('[data-select="video"]').click();arrow('ArrowLeft');expect(document.querySelector('#toast').textContent).toContain('Подключите исходник');
+  });
+  it('nudges in composition space through parent transforms and preserves existing position keys',async()=>{
+    const arrow=(key,shiftKey=false)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,bubbles:true,cancelable:true}));
+    document.querySelector('[data-select="video"]').click();for(const [key,value] of [['rotation','90'],['scale','50']]){const input=document.querySelector(`[data-prop="${key}"]`);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+    document.querySelector('[data-select="title"]').click();const parent=document.querySelector('#parentSelect');parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-key="x,y"]').click();
+    for(let i=0;i<25;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));
+    arrow('ArrowRight');expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(538);
+    arrow('ArrowUp',true);expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(940);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(538);
+    let blob;globalThis.URL.createObjectURL=vi.fn(value=>{if(value.type==='application/json')blob=value;return 'blob:test'});vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#saveProject').click();const project=JSON.parse(await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})),keys=project.clips.find(layer=>layer.id==='title').keyframes;
+    expect(keys.x).toHaveLength(2);expect(keys.y).toHaveLength(2);expect(keys.x[0].value).toBe(960);expect(keys.y[0].value).toBe(540);expect(keys.x[1].value).toBeCloseTo(940);expect(keys.y[1].value).toBeCloseTo(538);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(540);
+  });
+  it('does not nudge behind a modal or when a keyframe is selected',()=>{
+    document.querySelector('[data-clip="title"] .keyframe-marker').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,clientX:0}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);
+    document.querySelector('[data-select="title"]').click();document.querySelector('[data-menu-command="composition"]').click();document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);
+  });
   it('copies an independent animated layer snapshot, inserts above selection and supports undo/redo',async()=>{
     const key=(letter,extra={})=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key:letter,ctrlKey:true,bubbles:true,cancelable:true,...extra}));
     document.querySelector('[data-mask-add="rectangle"]').click();document.querySelector('[data-key="x,y"]').click();key('c');
