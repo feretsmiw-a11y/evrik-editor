@@ -31,14 +31,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Test WebM export in Chrome
+      - name: Test browser UI and WebM export
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           set +e
           set -o pipefail
-          EVRIK_CHROME="$chrome" EVRIK_DEBUG_BROWSER=1 npm run test:browser 2>&1 | tee browser-test.log
+          export EVRIK_CHROME="$chrome" EVRIK_DEBUG_BROWSER=1
+          { npm run test:browser && npm run test:interface; } 2>&1 | tee browser-test.log
           status=$?
           if [ "$status" -ne 0 ]; then
             echo "## Browser export test failure" >> "$GITHUB_STEP_SUMMARY"

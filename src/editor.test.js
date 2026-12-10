@@ -42,6 +42,20 @@ describe('Evrik Studio editor interactions',()=>{
     const file=new File(['image'],'cover.png',{type:'image/png'}),drop=document.querySelector('#dropzone'),event=new Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(event,'dataTransfer',{value:{files:[file]}});drop.dispatchEvent(event);expect(document.querySelector('#sourceImage')).toBeTruthy();expect(document.querySelector('.asset-info b').textContent).toBe('cover.png');
     const before=document.querySelectorAll('.track-row').length,dropEvent=new Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(dropEvent,'dataTransfer',{value:{files:[],getData:()=>''}});document.querySelector('#trackScroller').dispatchEvent(dropEvent);expect(document.querySelectorAll('.track-row')).toHaveLength(before);
   });
+  it('toggles mute and restores the previous volume after a redraw',()=>{
+    const slider=document.querySelector('#volumeControl');slider.value='35';slider.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#muteToggle').click();expect(document.querySelector('#volumeControl').value).toBe('0');expect(document.querySelector('#muteToggle').getAttribute('aria-pressed')).toBe('true');
+    document.querySelector('#addMarker').click();expect(document.querySelector('#muteToggle').getAttribute('aria-pressed')).toBe('true');document.querySelector('#muteToggle').click();expect(document.querySelector('#volumeControl').value).toBe('35');expect(document.querySelector('#muteToggle').getAttribute('aria-pressed')).toBe('false');
+  });
+  it('expands or collapses all keyframed layer properties and preserves toggle states after redraw',()=>{
+    document.querySelector('#loopToggle').click();document.querySelector('#snapToggle').click();document.querySelector('#keyframeToggle').click();document.querySelector('#toggleAllProperties').click();expect(document.querySelectorAll('.property-track-label').length).toBeGreaterThan(0);expect(document.querySelector('#loopToggle').classList.contains('active')).toBe(false);expect(document.querySelector('#snapToggle').classList.contains('active')).toBe(false);expect(document.querySelector('#keyframeToggle').classList.contains('active')).toBe(false);
+    document.querySelector('#toggleAllProperties').click();expect(document.querySelectorAll('.property-track-label')).toHaveLength(0);
+  });
+  it('undoes changes to text size, spacing, and color',()=>{
+    const change=(id,value)=>{const input=document.querySelector(id);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))};
+    change('#textSize','110');expect(document.querySelector('#textSize').value).toBe('110');document.querySelector('#undoBtn').click();expect(document.querySelector('#textSize').value).toBe('64');document.querySelector('#redoBtn').click();expect(document.querySelector('#textSize').value).toBe('110');
+    change('#letterSpacing','25');document.querySelector('#undoBtn').click();expect(document.querySelector('#letterSpacing').value).toBe('12');
+    change('#textColor','#ff0000');document.querySelector('#undoBtn').click();expect(document.querySelector('#textColor').value).toBe('#f8eadd');
+  });
   it('parents layers, inherits parent transforms, prevents cycles, and applies Easy Ease',()=>{
     const parent=document.querySelector('#parentSelect');expect([...parent.options].some(option=>option.value==='video')).toBe(true);
     parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));

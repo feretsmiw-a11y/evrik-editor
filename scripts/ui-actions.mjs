@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import os from 'node:os';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 
 // Uses real pointer/keyboard events; assertions inspect resulting state.
 export async function exerciseEditor(page){
@@ -13,6 +15,11 @@ export async function exerciseEditor(page){
   await menu('Правка');await page.click('[data-menu-command="undoBtn"]');assert.equal(await count(),initial,'Menu undo failed');
   await page.click('[data-tool-action="text"]');assert.equal(await count(),initial+1,'Toolbar text action failed');
   await page.click('[data-tool-action="mask"]');assert.equal(await page.$$eval('.mask-row',rows=>rows.length),1,'Toolbar mask action failed');
+  const wheelPanel=async(selector,deltaX,deltaY)=>{const box=await (await page.$(selector)).boundingBox();assert.ok(box,`Missing panel ${selector}`);await page.mouse.move(box.x+5,box.y+box.height/2);await page.mouse.wheel({deltaX,deltaY})};
+  await page.$eval('.inspector-scroll',el=>{el.scrollTop=0});await wheelPanel('.inspector-scroll',0,550);
+  await page.waitForFunction(()=>document.querySelector('.inspector-scroll').scrollTop>10,{timeout:10000});
+  await page.click('.add-effect');await page.click('[data-effect-name="Размытие"]');assert.ok(await page.$('.effect-card'),'Effect could not be added from the scrolled inspector');
+  await page.click('#muteToggle');assert.equal(await page.$eval('#volumeControl',el=>el.value),'0');await page.click('#muteToggle');assert.notEqual(await page.$eval('#volumeControl',el=>el.value),'0');
   await page.click('#jumpStart');
   const chooserPromise=page.waitForFileChooser({timeout:10000});await page.click('#uploadBtn');const chooser=await chooserPromise;await chooser.accept([path.resolve('scripts/fixtures/color-change-tone.webm')]);
   await page.waitForFunction(()=>document.querySelector('#sourceVideo')?.readyState>=2,{timeout:20000});
@@ -20,6 +27,19 @@ export async function exerciseEditor(page){
   await page.click('#playBtn');await page.waitForFunction(()=>document.querySelector('#sourceVideo')?.currentTime>.1,{timeout:15000});await page.click('#playBtn');
   const time=await page.$eval('#sourceVideo',video=>video.currentTime);assert.ok(time>.1,'Playback did not advance');
   await menu('Вид');await page.click('[data-menu-command="zoomBtn"]');assert.match(await page.$eval('#zoomBtn',el=>el.textContent),/125%/);
+  // Real wheel input with more items than fit in the project and timeline.
+  const temporary=await mkdtemp(path.join(os.tmpdir(),'evrik-ui-fixtures-'));
+  try{
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aGQAAAAASUVORK5CYII=','base64');
+    const files=await Promise.all(Array.from({length:28},async(_,i)=>{const name=path.join(temporary,`fixture-${i}.png`);await writeFile(name,png);return name}));
+    const chooserPromise=page.waitForFileChooser({timeout:10000});await page.click('#uploadBtn');const chooser=await chooserPromise;await chooser.accept(files);
+    await page.waitForFunction(()=>document.querySelectorAll('.asset').length>=32,{timeout:15000});
+    await wheelPanel('#assetList',0,500);await page.waitForFunction(()=>document.querySelector('#assetList').scrollTop>10,{timeout:10000});
+    await wheelPanel('#trackLabels',0,350);await page.waitForFunction(()=>document.querySelector('#trackLabels').scrollTop>10,{timeout:10000});
+    await page.waitForFunction(()=>Math.abs(document.querySelector('#trackLabels').scrollTop-document.querySelector('#trackScroller').scrollTop)<2,{timeout:10000});
+    await wheelPanel('#trackScroller',0,-200);await page.waitForFunction(()=>Math.abs(document.querySelector('#trackLabels').scrollTop-document.querySelector('#trackScroller').scrollTop)<2,{timeout:10000});
+    for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
+  }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, toolbar, undo, file chooser, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }
