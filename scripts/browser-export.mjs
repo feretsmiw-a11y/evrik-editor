@@ -63,4 +63,19 @@ try{
   assert.ok(result.pixels[0][2]>140&&result.pixels[0][0]<100,`Unexpected early video frame: ${result.pixels[0]}`);
   if(timingCheck)assert.ok(result.pixels[1][0]>140&&result.pixels[1][2]<100,`Unexpected later video frame: ${result.pixels[1]}`);
   console.log(`Browser WebM export passed: ${result.size} bytes, audio RMS ${result.audio.rms.toFixed(3)}, frames ${result.pixels.map(pixel=>pixel.join(',')).join(' / ')}`);
+  // Check actual encoded pixels, not just CSS or mocked canvas calls. A solid red image
+  // is used here; grayscale removes its red cast
+  // and the fade must make the first sample darker than the later one.
+  if(!timingCheck){
+    await page.evaluate(async()=>{document.querySelector('#jumpStart').click();document.querySelector('.track-label.selected .layer-eye').click();const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;const ctx=canvas.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(0,0,320,240);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));const files=new DataTransfer();files.items.add(new File([blob],'red.png',{type:'image/png'}));const input=document.querySelector('#fileInput');input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}))});
+    await page.waitForFunction(()=>document.querySelector('#sourceImage')?.naturalWidth>0,{timeout:10000});
+    await page.evaluate(()=>{const fade=document.querySelector('#fadeIn');fade.value='1';fade.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('.add-effect').click();document.querySelector('[data-effect-name="Чёрно-белый"]').click();const range=document.querySelector('[data-effect-range="0"]');range.value='100';range.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#jumpStart').click();document.querySelector('#exportBtn').click()});
+    await page.waitForFunction(()=>!document.querySelector('.export-dialog'),{timeout:25000});
+    const graded=await page.evaluate(async()=>{const blob=window.__exported.at(-1);if(!blob||window.__exported.length<2)return {error:document.querySelector('#toast').textContent};const video=document.createElement('video'),url=URL.createObjectURL(blob);video.muted=true;video.src=url;await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error('Cannot decode graded export'))});if(!Number.isFinite(video.duration)){video.currentTime=1e101;await new Promise(resolve=>video.onseeked=resolve)}const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;const ctx=canvas.getContext('2d'),pixels=[];for(const time of [.2,.8]){video.currentTime=Math.min(time,Math.max(.01,video.duration-.05));await new Promise(resolve=>video.onseeked=resolve);ctx.drawImage(video,0,0,1,1);pixels.push(Array.from(ctx.getImageData(0,0,1,1).data))}URL.revokeObjectURL(url);return {pixels}});
+    assert.ok(!graded.error,`Graded export failed: ${JSON.stringify(graded)}`);const [early,late]=graded.pixels;
+    assert.ok(Math.max(...late.slice(0,3))-Math.min(...late.slice(0,3))<20,`Grayscale not rendered: ${late}`);
+    assert.ok(late[0]>early[0]+3,`Fade not rendered: ${JSON.stringify(graded.pixels)}`);
+    console.log(`Transition and effect export passed: ${graded.pixels.map(pixel=>pixel.join(',')).join(' / ')}`);
+  }
+
 }finally{await browser?.close();await server.close()}

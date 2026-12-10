@@ -435,12 +435,15 @@ async function exportComposition(){
     // Prime the canvas capture before recording starts.
     for(let warm=0;warm<4;warm++){if(session.finished)return;drawExportFrame(ctx,seconds);await new Promise(resolve=>setTimeout(resolve,75))}
     if(session.finished)return;
-    playing=true;updatePlayhead();if(session.finished)return;recorder.start(250);drawExportFrame(ctx,seconds);
+    // Flush canvas drawing before capture: some Chromium backends otherwise
+    // record a stale first frame for image-only and filtered compositions.
+    const flushCapture=()=>ctx.getImageData?.(0,0,1,1);
+    playing=true;updatePlayhead();if(session.finished)return;recorder.start(250);drawExportFrame(ctx,seconds);flushCapture();
     const started=performance.now();
     const render=()=>{
       if(session.finished)return;
       try{
-        const elapsed=(performance.now()-started)/1000;seconds=Math.min(workArea.end,renderStart+elapsed);updatePlayhead();drawExportFrame(ctx,seconds);
+        const elapsed=(performance.now()-started)/1000;seconds=Math.min(workArea.end,renderStart+elapsed);updatePlayhead();drawExportFrame(ctx,seconds);flushCapture();
         overlay.querySelector('.export-progress').textContent=`${Math.min(100,Math.floor(elapsed/renderDuration*100))}% · ${canvas.width} × ${canvas.height}`;
         if(elapsed>=renderDuration){session.completed=true;recorder.stop();return}
         session.renderTimer=setTimeout(render,Math.max(4,1000/composition.fps));
