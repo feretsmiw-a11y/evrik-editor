@@ -34,7 +34,10 @@ export async function exerciseEditor(page){
     const files=await Promise.all(Array.from({length:28},async(_,i)=>{const name=path.join(temporary,`fixture-${i}.png`);await writeFile(name,png);return name}));
     const chooserPromise=page.waitForFileChooser({timeout:10000});await page.click('#uploadBtn');const chooser=await chooserPromise;await chooser.accept(files);
     await page.waitForFunction(()=>document.querySelectorAll('.asset').length>=32,{timeout:15000});
-    await wheelPanel('#assetList',0,500);await page.waitForFunction(()=>document.querySelector('#assetList').scrollTop>10,{timeout:10000});
+    const assetInfo=()=>page.$eval('#assetList',el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+5,r.y+r.height/2);return {client:el.clientHeight,scroll:el.scrollHeight,top:el.scrollTop,rect:r.toJSON(),hit:hit?.outerHTML.slice(0,160),screen:[innerWidth,innerHeight],focus:document.hasFocus()}});
+    console.log('Project list before wheel:',JSON.stringify(await assetInfo()));
+    await page.bringToFront();await wheelPanel('#assetList',0,500);
+    try{await page.waitForFunction(()=>document.querySelector('#assetList').scrollTop>10,{timeout:10000})}catch(error){console.error('Project list after wheel:',JSON.stringify(await assetInfo()));throw error}
     await wheelPanel('#trackLabels',0,350);await page.waitForFunction(()=>document.querySelector('#trackLabels').scrollTop>10,{timeout:10000});
     await page.waitForFunction(()=>Math.abs(document.querySelector('#trackLabels').scrollTop-document.querySelector('#trackScroller').scrollTop)<2,{timeout:10000});
     await wheelPanel('#trackScroller',0,-200);await page.waitForFunction(()=>Math.abs(document.querySelector('#trackLabels').scrollTop-document.querySelector('#trackScroller').scrollTop)<2,{timeout:10000});
