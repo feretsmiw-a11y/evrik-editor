@@ -13,6 +13,12 @@ export async function exerciseEditor(page){
   await menu('Композиция');await page.click('[data-menu-command="composition"]');await page.waitForSelector('.settings-dialog',{visible:true});await page.click('.settings-dialog [data-modal-close]');
   await menu('Слой');await page.click('[data-menu-command="addLayer"]');assert.equal(await count(),initial+1,'Menu did not add a text layer');
   await menu('Правка');await page.click('[data-menu-command="undoBtn"]');assert.equal(await count(),initial,'Menu undo failed');
+  await menu('Правка');await page.click('[data-menu-command="copyLayer"]');
+  await page.keyboard.down('Control');await page.keyboard.press('v');await page.keyboard.up('Control');assert.equal(await count(),initial+1,'Keyboard paste did not add a layer');
+  assert.equal(await page.$eval('#titleInput',el=>el.value),'NIGHT DRIVE','Pasted text did not match the copied layer');
+  await page.click('#undoBtn');assert.equal(await count(),initial,'Undo did not remove the pasted layer');
+  await menu('Правка');await page.click('[data-menu-command="pasteLayer"]');assert.equal(await count(),initial+1,'Menu paste did not add a layer');await page.click('#undoBtn');
+  await page.focus('#titleInput');await page.keyboard.down('Control');await page.keyboard.press('a');await page.keyboard.press('c');await page.keyboard.press('v');await page.keyboard.up('Control');assert.equal(await count(),initial,'Text clipboard shortcuts should not create layers');
   await page.click('[data-tool-action="text"]');assert.equal(await count(),initial+1,'Toolbar text action failed');
   const title=await page.$('.scene-title.dynamic-title'),titleBox=await title?.boundingBox();assert.ok(titleBox&&titleBox.width&&titleBox.height,'New title is not visible in the composition');
   const initialX=await page.$eval('[data-prop="x"]',el=>Number(el.value));
@@ -72,5 +78,5 @@ export async function exerciseEditor(page){
     for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
   }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, layer copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }
