@@ -524,3 +524,11 @@ button { color:#d0d0d0; }
 .effect-order button { padding:0 2px; line-height:13px; color:#bdbdbd; }
 .effect-order button:disabled { opacity:.3; cursor:default; }
 .effect-toggle[aria-pressed="false"] { opacity:.48; }
+
+.transition-presets { display:flex; gap:4px; flex-wrap:wrap; margin:5px 0; }
+.transition-presets button { background:#404040; border:1px solid #202020; color:#ddd; padding:4px 5px; font-size:9px; }
+.transition-presets button:hover { background:#505050; }
+.clip-fade { position:absolute; top:0; bottom:0; z-index:1; pointer-events:none; }
+.clip-fade-in { left:0; background:linear-gradient(90deg,#0009,transparent); border-right:1px solid #fff7; }
+.clip-fade-out { right:0; background:linear-gradient(270deg,#0009,transparent); border-left:1px solid #fff7; }
+.clip-fade[style*="width:0%"],.clip-fade[style*="width: 0%"] { display:none; }
