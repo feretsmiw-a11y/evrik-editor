@@ -278,6 +278,10 @@ describe('Evrik Studio editor interactions',()=>{
     const range=document.querySelector('#workAreaReadout').textContent;expect(range).toContain('00:00:09:00');expect(document.querySelector('.work-area-band').style.width).not.toBe('100%');
     document.querySelector('#workReset').click();expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:00:00');expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:18:00');document.querySelector('#undoBtn').click();expect(document.querySelector('#workAreaReadout').textContent).toBe(range);
   });
+  it('sets the work area to the selected layer and restores it with undo and redo',()=>{
+    document.querySelector('[data-select="title"]').click();document.querySelector('[data-menu-command="workFromLayer"]').click();const range=document.querySelector('#workAreaReadout').textContent;expect(range).toBe('00:00:00:00 — 00:00:08:05');
+    document.querySelector('[data-menu-command="workFromLayer"]').click();document.querySelector('#undoBtn').click();expect(document.querySelector('#workAreaReadout').textContent).toContain('00:00:18:00');document.querySelector('#redoBtn').click();expect(document.querySelector('#workAreaReadout').textContent).toBe(range);
+  });
   it('solos timeline layers, isolates the preview, and supports undo',()=>{
     document.querySelector('[data-solo-layer="video"]').click();expect(document.querySelector('[data-solo-layer="video"]').classList.contains('active')).toBe(true);expect(document.querySelector('#sceneTitle').style.display).toBe('none');
     document.querySelector('#undoBtn').click();expect(document.querySelector('[data-solo-layer="video"]').classList.contains('active')).toBe(false);expect(document.querySelector('#sceneTitle').style.display).toBe('block');
