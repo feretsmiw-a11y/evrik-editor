@@ -86,6 +86,12 @@ describe('Evrik Studio editor interactions',()=>{
     const scene=document.querySelector('.preview-scene');vi.spyOn(scene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(document.querySelector('[data-select="title"]').classList.contains('selected')).toBe(true);
     document.querySelector('[data-select="title"] .layer-lock').click();const lockedScene=document.querySelector('.preview-scene');vi.spyOn(lockedScene,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:960,height:540});document.querySelector('#sceneTitle').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:100,clientY:100}));document.dispatchEvent(new MouseEvent('pointermove',{bubbles:true,clientX:180,clientY:100}));document.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(document.querySelector('#toast').textContent).toContain('заблокирован');
   });
+  it('stacks color effects in order and removes or restores them with undo',()=>{
+    const add=name=>{document.querySelector('.add-effect').click();document.querySelector(`[data-effect-name="${name}"]`).click()};add('Яркость');add('Чёрно-белый');add('Сепия');
+    let title=document.querySelector('#sceneTitle');expect(title.style.filter).toBe('brightness(1.35) grayscale(0.35) sepia(0.35)');
+    const input=document.querySelector('[data-effect-range="1"]');input.value='80';input.dispatchEvent(new Event('input',{bubbles:true}));expect(title.style.filter).toContain('grayscale(0.8)');
+    document.querySelector('[data-effect-remove="1"]').click();expect(document.querySelector('#sceneTitle').style.filter).not.toContain('grayscale');document.querySelector('#undoBtn').click();expect(document.querySelector('#sceneTitle').style.filter).toContain('grayscale(0.8)');
+  });
   it('applies editable layer fades to preview, preserves them through undo and project save',async()=>{
     const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['image'],'still.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
     let fade=document.querySelector('#fadeIn');fade.value='2';fade.dispatchEvent(new Event('change',{bubbles:true}));
