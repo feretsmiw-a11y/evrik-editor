@@ -516,3 +516,11 @@ button { color:#d0d0d0; }
 #timeCurrent { cursor:pointer; }
 #timeCurrent:focus-visible { outline:1px solid #6a9fcb; outline-offset:2px; }
 .rename-body small { color:#999; }
+
+/* Per-layer effect stack controls */
+.effect-card { gap:4px; }
+.effect-card .effect-badge { width:20px; flex:none; }
+.effect-order { display:flex; flex-direction:column; line-height:1; }
+.effect-order button { padding:0 2px; line-height:13px; color:#bdbdbd; }
+.effect-order button:disabled { opacity:.3; cursor:default; }
+.effect-toggle[aria-pressed="false"] { opacity:.48; }
