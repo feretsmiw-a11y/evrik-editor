@@ -95,6 +95,25 @@ describe('Evrik Studio editor interactions',()=>{
     document.querySelector('#titleInput').dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}));expect(document.querySelector('#timeCurrent').textContent).toBe('00:00:08:05');
     document.querySelector('#undoBtn').click();expect(document.querySelectorAll('.track-row')).toHaveLength(4);
   });
+  it('centers a position on each axis with undo, redo and locked-layer protection',()=>{
+    for(const [key,value] of [['x','1100'],['y','600']]){const input=document.querySelector(`[data-prop="${key}"]`);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+    document.querySelector('[data-center-position="x"]').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(600);
+    document.querySelector('[data-center-position="y"]').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(540);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(600);document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(1100);
+    document.querySelector('#redoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);
+    document.querySelector('[data-select="title"] .layer-lock').click();document.querySelector('[data-center-position="both"]').click();expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(600);expect(document.querySelector('#toast').textContent).toContain('заблокирован');
+    document.querySelector('[data-select="music"]').click();expect(document.querySelector('[data-center-position]')).toBeNull();
+  });
+  it('centers an animated child in composition coordinates under a rotated parent',async()=>{
+    document.querySelector('[data-select="video"]').click();for(const [key,value] of [['x','1100'],['rotation','90'],['scale','50']]){const input=document.querySelector(`[data-prop="${key}"]`);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+    document.querySelector('[data-select="title"]').click();for(const [key,value] of [['x','1000'],['y','600']]){const input=document.querySelector(`[data-prop="${key}"]`);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))}
+    const parent=document.querySelector('#parentSelect');parent.value='video';parent.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-key="x,y"]').click();for(let i=0;i<25;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',bubbles:true}));
+    document.querySelector('[data-center-position="both"]').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(960);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(820);
+    let blob;globalThis.URL.createObjectURL=vi.fn(value=>{if(value.type==='application/json')blob=value;return 'blob:test'});vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});document.querySelector('#saveProject').click();const project=JSON.parse(await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})),keys=project.clips.find(c=>c.id==='title').keyframes;
+    expect(keys.x[0].value).toBe(1000);expect(keys.y[0].value).toBe(600);expect(keys.x[1].value).toBeCloseTo(960);expect(keys.y[1].value).toBeCloseTo(820);
+    document.querySelector('#undoBtn').click();expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(1000);expect(Number(document.querySelector('[data-prop="y"]').value)).toBe(600);
+    document.querySelector('[data-select="video"]').click();const scale=document.querySelector('[data-prop="scale"]');scale.value='0';scale.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-select="title"]').click();document.querySelector('[data-center-position="both"]').click();expect(document.querySelector('#toast').textContent).toContain('масштаб родителя');
+  });
   it('nudges visual layers by one or ten composition pixels with undo and redo',()=>{
     const arrow=(key,shiftKey=false,target=document.body)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,bubbles:true,cancelable:true}));
     arrow('ArrowRight');expect(Number(document.querySelector('[data-prop="x"]').value)).toBe(961);

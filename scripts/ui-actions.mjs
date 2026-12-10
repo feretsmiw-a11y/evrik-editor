@@ -25,6 +25,8 @@ export async function exerciseEditor(page){
   const nudgeX=await page.$eval('[data-prop="x"]',el=>Number(el.value)),nudgeY=await page.$eval('[data-prop="y"]',el=>Number(el.value));
   await page.keyboard.press('ArrowRight');assert.equal(await page.$eval('[data-prop="x"]',el=>Number(el.value)),nudgeX+1,'Arrow key did not move the layer one pixel');
   await page.keyboard.down('Shift');await page.keyboard.press('ArrowDown');await page.keyboard.up('Shift');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),nudgeY+10,'Shift+arrow did not move the layer ten pixels');
+  await page.click('[data-center-position="x"]');assert.equal(await page.$eval('[data-prop="x"]',el=>Number(el.value)),nudgeX,'Center X did not align the layer');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),nudgeY+10,'Center X unexpectedly changed Y');
+  await page.click('#undoBtn');assert.equal(await page.$eval('[data-prop="x"]',el=>Number(el.value)),nudgeX+1,'Undo did not restore position before centering');
   await page.click('#undoBtn');await page.click('#undoBtn');assert.equal(await page.$eval('[data-prop="x"]',el=>Number(el.value)),nudgeX,'Undo did not restore the nudged position');
   const title=await page.$('.scene-title.dynamic-title'),titleBox=await title?.boundingBox();assert.ok(titleBox&&titleBox.width&&titleBox.height,'New title is not visible in the composition');
   const initialX=await page.$eval('[data-prop="x"]',el=>Number(el.value));
@@ -47,7 +49,9 @@ export async function exerciseEditor(page){
   await page.mouse.move(parented.x,parented.y);await page.mouse.down();await page.mouse.move(parented.x+25,parented.y,{steps:4});await page.mouse.up();
   assert.ok(Math.abs((await page.$eval('[data-prop="y"]',el=>Number(el.value)))-(beforeY-50*1920/parented.width))<2,'Parent rotation/scale was not inverted during drag');
   await page.click('#undoBtn');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),beforeY,'Undo failed for parented drag');
-  await page.keyboard.press('ArrowRight');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),beforeY-2,'Parented arrow movement did not follow composition coordinates');await page.click('#undoBtn');
+  await page.keyboard.press('ArrowRight');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),beforeY-2,'Parented arrow movement did not follow composition coordinates');
+  await page.click('[data-center-position="both"]');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),beforeY,'Centering did not account for parent transform');
+  await page.click('#undoBtn');assert.equal(await page.$eval('[data-prop="y"]',el=>Number(el.value)),beforeY-2,'Undo did not restore parented position');await page.click('#undoBtn');
   for(let i=0;i<4;i++)await page.click('#undoBtn');
   await page.click('[data-tool-action="mask"]');assert.equal(await page.$$eval('.mask-row',rows=>rows.length),1,'Toolbar mask action failed');
   const wheelPanel=async(selector,deltaX,deltaY)=>{const box=await (await page.$(selector)).boundingBox();assert.ok(box,`Missing panel ${selector}`);const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));const left=Math.max(0,box.x),right=Math.min(viewport.width,box.x+box.width),top=Math.max(0,box.y),bottom=Math.min(viewport.height,box.y+box.height);assert.ok(right-left>10&&bottom>top,`Panel ${selector} is outside the viewport`);await page.mouse.move(left+5,(top+bottom)/2);await page.mouse.wheel({deltaX,deltaY})};
@@ -85,5 +89,5 @@ export async function exerciseEditor(page){
     for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
   }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }
