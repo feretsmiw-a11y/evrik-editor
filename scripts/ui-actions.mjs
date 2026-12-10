@@ -20,6 +20,9 @@ export async function exerciseEditor(page){
   await menu('Правка');await page.click('[data-menu-command="pasteLayer"]');assert.equal(await count(),initial+1,'Menu paste did not add a layer');await page.click('#undoBtn');
   await page.focus('#titleInput');await page.keyboard.down('Control');await page.keyboard.press('a');await page.keyboard.press('c');await page.keyboard.press('v');await page.keyboard.up('Control');assert.equal(await count(),initial,'Text clipboard shortcuts should not create layers');
   await page.click('[data-tool-action="text"]');assert.equal(await count(),initial+1,'Toolbar text action failed');
+  await page.keyboard.press('Enter');await page.waitForSelector('#layerNameInput',{visible:true});await page.type('#layerNameInput','Opening title');await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('.track-label.selected .layer-name',el=>el.textContent),'Opening title','Layer rename failed');assert.equal(await page.$eval('#titleInput',el=>el.value),'НОВЫЙ ТЕКСТ','Renaming changed the title text');
+  await page.click('#undoBtn');assert.equal(await page.$eval('.track-label.selected .layer-name',el=>el.textContent),'Титр · НОВЫЙ ТЕКСТ','Undo did not restore layer name');
   const lockedId=await page.$eval('.track-label.selected',el=>el.dataset.select);
   await page.click(`[data-select="${lockedId}"] .layer-lock`);assert.equal(await page.$eval('#titleInput',el=>el.readOnly),true,'Locked layer text is still editable');
   await page.keyboard.press('s');await page.keyboard.press('Delete');assert.equal(await count(),initial+1,'Locked layer was split or deleted');
@@ -99,5 +102,5 @@ export async function exerciseEditor(page){
     for(let i=0;i<5;i++)await page.click('#zoomIn');await wheelPanel('#trackScroller',400,0);await page.waitForFunction(()=>document.querySelector('#trackScroller').scrollLeft>10,{timeout:10000});
   }finally{await rm(temporary,{recursive:true,force:true})}
   assert.deepEqual(errors,[],'Uncaught renderer errors');
-  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, layer locking, keyframe copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
+  console.log(`Interactive UI passed: menus, layer copy/paste, keyboard navigation and movement, position alignment, layer naming and locking, keyframe copy/paste, preview dragging, controls, panel scrolling, import and playback (${time.toFixed(2)} s)`);
 }
