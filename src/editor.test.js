@@ -92,6 +92,10 @@ describe('Evrik Studio editor interactions',()=>{
     const input=document.querySelector('[data-effect-range="1"]');input.value='80';input.dispatchEvent(new Event('input',{bubbles:true}));expect(title.style.filter).toContain('grayscale(0.8)');
     document.querySelector('[data-effect-remove="1"]').click();expect(document.querySelector('#sceneTitle').style.filter).not.toContain('grayscale');document.querySelector('#undoBtn').click();expect(document.querySelector('#sceneTitle').style.filter).toContain('grayscale(0.8)');
   });
+  it('temporarily disables effects without losing settings and supports undo',()=>{
+    document.querySelector('.add-effect').click();document.querySelector('[data-effect-name="Контраст"]').click();let toggle=document.querySelector('[data-effect-toggle="0"]');expect(toggle.getAttribute('aria-pressed')).toBe('true');expect(document.querySelector('#sceneTitle').style.filter).toContain('contrast');toggle.click();expect(document.querySelector('#sceneTitle').style.filter).toBe('none');expect(document.querySelector('[data-effect-range="0"]').value).toBe('35');
+    document.querySelector('#undoBtn').click();expect(document.querySelector('#sceneTitle').style.filter).toContain('contrast');document.querySelector('#redoBtn').click();expect(document.querySelector('#sceneTitle').style.filter).toBe('none');document.querySelector('[data-effect-toggle="0"]').click();expect(document.querySelector('#sceneTitle').style.filter).toContain('contrast');
+  });
   it('applies editable layer fades to preview, preserves them through undo and project save',async()=>{
     const input=document.querySelector('#fileInput');Object.defineProperty(input,'files',{configurable:true,value:[new File(['image'],'still.png',{type:'image/png'})]});input.dispatchEvent(new Event('change',{bubbles:true}));
     let fade=document.querySelector('#fadeIn');fade.value='2';fade.dispatchEvent(new Event('change',{bubbles:true}));
